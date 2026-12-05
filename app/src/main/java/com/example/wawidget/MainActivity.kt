@@ -1,6 +1,9 @@
 package com.example.wawidget
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.widget.Toast
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -28,9 +31,20 @@ class MainActivity : Activity() {
             }
         }
         val b2 = Button(this).apply { text = "تحديث"; setOnClickListener { render() } }
+        val b3 = Button(this).apply {
+            text = "إضافة الويدجت للشاشة الرئيسية"
+            setOnClickListener {
+                val m = AppWidgetManager.getInstance(this@MainActivity)
+                if (m.isRequestPinAppWidgetSupported) {
+                    m.requestPinAppWidget(ComponentName(this@MainActivity, UnreadWidget::class.java), null, null)
+                } else {
+                    Toast.makeText(this@MainActivity, "اللانشر ما يدعم التثبيت المباشر، أضفها من قائمة الويدجت", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         list = TextView(this).apply { textSize = 14f }
         val sv = ScrollView(this).apply { addView(list) }
-        root.addView(status); root.addView(b1); root.addView(b2); root.addView(sv)
+        root.addView(status); root.addView(b1); root.addView(b3); root.addView(b2); root.addView(sv)
         setContentView(root)
     }
 
@@ -42,7 +56,7 @@ class MainActivity : Activity() {
         status.text = if (enabled) "الوصول للإشعارات: مفعّل ✅" else "الوصول للإشعارات: غير مفعّل ❌"
         val items = Store.summaries(this)
         list.text = if (items.isEmpty()) "لا توجد رسائل (آخر ١٢ ساعة)"
-        else items.joinToString("\n\n") { "${it.chat} (${it.count}) — ${Store.fmt(it.time)}\n${it.last}" }
+        else items.joinToString("\n\n") { "${it.chat} (${it.count}) — ${Store.fmt(it.time)}\n" + it.msgs.joinToString("\n") { m -> "• " + m.text } }
         UnreadWidget.refresh(this)
     }
 }

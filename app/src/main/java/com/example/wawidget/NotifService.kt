@@ -31,7 +31,7 @@ class NotifService : NotificationListenerService() {
             }
         }
         if (list.isEmpty()) {
-            val t = e.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return
+            val t = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: return
             list.add(Msg(chat, t, sbn.postTime))
         }
         Store.add(this, list)

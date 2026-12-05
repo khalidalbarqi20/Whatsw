@@ -52,7 +52,7 @@ class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFactory {
         val s = items[p]
         val rv = RemoteViews(c.packageName, R.layout.widget_item)
         rv.setTextViewText(R.id.chat, if (s.count > 1) "${s.chat} (${s.count})" else s.chat)
-        rv.setTextViewText(R.id.last, s.last)
+        rv.setTextViewText(R.id.last, s.msgs.joinToString("\n") { "• " + it.text })
         rv.setTextViewText(R.id.time, Store.fmt(s.time))
         return rv
     }

@@ -8,7 +8,7 @@ import java.util.Date
 import java.util.Locale
 
 data class Msg(val chat: String, val text: String, val time: Long)
-data class ChatSummary(val chat: String, val count: Int, val last: String, val time: Long)
+data class ChatSummary(val chat: String, val count: Int, val msgs: List<Msg>, val time: Long)
 
 object Store {
     private const val WINDOW_MS = 12 * 60 * 60 * 1000L
@@ -51,8 +51,8 @@ object Store {
 
     fun summaries(c: Context): List<ChatSummary> =
         load(c).groupBy { it.chat }.map { (chat, msgs) ->
-            val last = msgs.maxByOrNull { it.time }!!
-            ChatSummary(chat, msgs.size, last.text, last.time)
+            val sorted = msgs.sortedBy { it.time }
+            ChatSummary(chat, sorted.size, sorted, sorted.last().time)
         }.sortedByDescending { it.time }
 
     fun fmt(t: Long): String =
