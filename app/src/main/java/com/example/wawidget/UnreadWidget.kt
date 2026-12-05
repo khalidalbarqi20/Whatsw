@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -15,7 +16,7 @@ class UnreadWidget : AppWidgetProvider() {
 
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
         for (id in ids) m.updateAppWidget(id, build(c))
-        notifyLists(m, ids)
+        notifyLists(c, m, ids)
     }
 
     override fun onReceive(c: Context, i: Intent) {
@@ -41,10 +42,15 @@ class UnreadWidget : AppWidgetProvider() {
         const val ACT_OPEN = "com.example.wawidget.OPEN"
         const val ACT_BACK = "com.example.wawidget.BACK"
 
-        private val LISTS = intArrayOf(R.id.list, R.id.c1_list, R.id.c2_list, R.id.c3_list, R.id.detail_list)
+        private fun rid(c: Context, name: String) = c.resources.getIdentifier(name, "id", c.packageName)
 
-        private fun notifyLists(m: AppWidgetManager, ids: IntArray) {
-            for (l in LISTS) m.notifyAppWidgetViewDataChanged(ids, l)
+        private fun colIds(c: Context, suffix: String) =
+            IntArray(Cfg.MAX_COLS) { rid(c, "c${it + 1}_$suffix") }
+
+        private fun lists(c: Context) = intArrayOf(R.id.list, R.id.detail_list) + colIds(c, "list")
+
+        private fun notifyLists(c: Context, m: AppWidgetManager, ids: IntArray) {
+            for (l in lists(c)) m.notifyAppWidgetViewDataChanged(ids, l)
         }
 
         private fun adapter(c: Context, kind: String, idx: Int): Intent =
@@ -94,6 +100,7 @@ class UnreadWidget : AppWidgetProvider() {
                 // ---- قراءة رسالة كاملة ----
                 rv.setViewVisibility(R.id.panel_detail, View.VISIBLE)
                 rv.setTextViewText(R.id.detail_title, dm.chat)
+                rv.setTextViewTextSize(R.id.detail_title, TypedValue.COMPLEX_UNIT_SP, maxOf(Cfg.fontSp(c), 12).toFloat())
                 rv.setTextColor(R.id.detail_title, th.fg)
                 rv.setTextViewText(R.id.detail_time, (if (dm.deleted) "🚫 محذوفة  " else "") + Store.fmtFull(dm.time))
                 rv.setTextColor(R.id.detail_time, th.accent)
@@ -140,10 +147,12 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setOnClickPendingIntent(R.id.btn_prev, act(c, ACT_PREV, 2))
             rv.setOnClickPendingIntent(R.id.btn_next, act(c, ACT_NEXT, 3))
 
-            val boxes = intArrayOf(R.id.c1_box, R.id.c2_box, R.id.c3_box)
-            val names = intArrayOf(R.id.c1_name, R.id.c2_name, R.id.c3_name)
-            val lists = intArrayOf(R.id.c1_list, R.id.c2_list, R.id.c3_list)
-            for (k in 0 until 3) {
+            val boxes = colIds(c, "box")
+            val names = colIds(c, "name")
+            val lists = colIds(c, "list")
+            val sp = Cfg.fontSp(c).toFloat()
+            val nameChars = when { cols >= 16 -> 3; cols >= 8 -> 7; else -> 14 }
+            for (k in 0 until Cfg.MAX_COLS) {
                 val pi = page * cols + k
                 when {
                     k >= cols -> rv.setViewVisibility(boxes[k], View.GONE)
@@ -151,7 +160,9 @@ class UnreadWidget : AppWidgetProvider() {
                     else -> {
                         val p = persons[pi]
                         rv.setViewVisibility(boxes[k], View.VISIBLE)
-                        rv.setTextViewText(names[k], "${p.chat} (${p.count})")
+                        val nm = if (cols >= 8) "${p.chat.take(nameChars)} ${p.count}" else "${p.chat.take(nameChars)} (${p.count})"
+                        rv.setTextViewText(names[k], nm)
+                        rv.setTextViewTextSize(names[k], TypedValue.COMPLEX_UNIT_SP, sp)
                         rv.setTextColor(names[k], th.fg)
                         rv.setRemoteAdapter(lists[k], adapter(c, "col", k))
                         rv.setPendingIntentTemplate(lists[k], openTemplate(c))
@@ -166,7 +177,7 @@ class UnreadWidget : AppWidgetProvider() {
             val ids = m.getAppWidgetIds(ComponentName(c, UnreadWidget::class.java))
             if (ids.isEmpty()) return
             for (id in ids) m.updateAppWidget(id, build(c))
-            notifyLists(m, ids)
+            notifyLists(c, m, ids)
         }
     }
 }
@@ -216,6 +227,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             val rv = RemoteViews(c.packageName, R.layout.widget_chunk)
             if (r != null) {
                 rv.setTextViewText(R.id.chunk, r.text)
+                rv.setTextViewTextSize(R.id.chunk, TypedValue.COMPLEX_UNIT_SP, maxOf(Cfg.fontSp(c), 12) + 2f)
                 rv.setTextColor(R.id.chunk, th.fg)
             }
             return rv
@@ -224,20 +236,26 @@ class Factory(private val c: Context, private val kind: String, private val idx:
         val rv = RemoteViews(c.packageName, R.layout.widget_item)
         if (r == null) return rv
         val col = kind == "col"
-        val limit = if (col) 140 else 240
+        val limit = if (col) (if (Cfg.cols(c) >= 13) 60 else 140) else 240
         val shown = if (r.text.length > limit) r.text.take(limit).trimEnd() + "…" else r.text
 
+        val sp = Cfg.fontSp(c).toFloat()
+        rv.setTextViewTextSize(R.id.chat, TypedValue.COMPLEX_UNIT_SP, sp)
+        rv.setTextViewTextSize(R.id.last, TypedValue.COMPLEX_UNIT_SP, sp)
+        rv.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_SP, maxOf(sp - 2f, 3f))
+        rv.setTextViewTextSize(R.id.flag, TypedValue.COMPLEX_UNIT_SP, maxOf(sp - 2f, 3f))
+        rv.setTextViewText(R.id.flag, if (col) "🚫" else "🚫 محذوفة")
         rv.setTextViewText(R.id.chat, r.chat)
         rv.setViewVisibility(R.id.chat, if (col) View.GONE else View.VISIBLE)
-        rv.setTextViewText(R.id.time, Store.fmtFull(r.time))
+        rv.setTextViewText(R.id.time, if (col) Store.fmt(r.time) else Store.fmtFull(r.time))
         rv.setTextViewText(R.id.last, shown)
         rv.setTextColor(R.id.chat, th.fg)
         rv.setTextColor(R.id.time, th.accent)
         rv.setTextColor(R.id.last, th.sub)
         rv.setViewVisibility(R.id.flag, if (r.deleted) View.VISIBLE else View.GONE)
 
-        val sp = (Cfg.spacing(c) * c.resources.displayMetrics.density).toInt()
-        rv.setViewPadding(R.id.item_root, 0, sp, 0, sp)
+        val pad = (Cfg.spacing(c) * c.resources.displayMetrics.density).toInt()
+        rv.setViewPadding(R.id.item_root, 0, pad, 0, pad)
         rv.setOnClickFillInIntent(
             R.id.item_root,
             Intent().putExtra("chat", r.chat).putExtra("t", r.time)

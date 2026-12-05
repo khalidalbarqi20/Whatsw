@@ -34,8 +34,15 @@ object Cfg {
     // وضع العرض: 0 قائمة، 1 أعمدة
     fun mode(c: Context) = prefs(c).getInt("mode", 0)
     fun setMode(c: Context, m: Int) = prefs(c).edit().putInt("mode", m).apply()
-    fun cols(c: Context) = prefs(c).getInt("cols", 2).coerceIn(1, 3)
-    fun setCols(c: Context, n: Int) = prefs(c).edit().putInt("cols", n).apply()
+    // حجم الخط (مستوى 0 = أكبر خط، آخر مستوى = أصغر خط) وعدد الأعمدة يتبعه تلقائياً
+    val FONT_SP = intArrayOf(18, 16, 14, 12, 10, 9, 8, 7, 6, 5, 4)
+    val FONT_COLS = intArrayOf(2, 3, 4, 6, 8, 10, 13, 16, 19, 22, 25)
+    const val MAX_COLS = 25
+
+    fun fontLevel(c: Context) = prefs(c).getInt("flevel", 2).coerceIn(0, FONT_SP.size - 1)
+    fun setFontLevel(c: Context, l: Int) = prefs(c).edit().putInt("flevel", l).apply()
+    fun fontSp(c: Context) = FONT_SP[fontLevel(c)]
+    fun cols(c: Context) = FONT_COLS[fontLevel(c)].coerceIn(1, MAX_COLS)
     fun page(c: Context) = prefs(c).getInt("page", 0)
     fun setPage(c: Context, p: Int) = prefs(c).edit().putInt("page", p).apply()
 

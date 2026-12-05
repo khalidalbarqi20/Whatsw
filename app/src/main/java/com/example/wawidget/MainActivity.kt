@@ -86,13 +86,25 @@ class MainActivity : Activity() {
                 Cfg.setMode(ctx, 1); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); UnreadWidget.refresh(ctx)
             })
         })
-        root.addView(label("عدد الأعمدة في الصفحة"))
+        root.addView(label("حجم الخط (تصغيره يزيد الأعمدة، تكبيره يقللها)"))
+        val fontLbl = TextView(this).apply { textSize = 14f }
+        val lastLevel = Cfg.FONT_SP.size - 1
+        fun fontText(l: Int) = "الخط: ${Cfg.FONT_SP[l]}   |   الأعمدة: ${Cfg.FONT_COLS[l]}"
+        val fontBar = slider(fontLbl, ::fontText, lastLevel, lastLevel - Cfg.fontLevel(this)) {
+            Cfg.setFontLevel(ctx, lastLevel - it); Cfg.setPage(ctx, 0); UnreadWidget.refresh(ctx)
+        }
+        fun step(d: Int) {
+            val np = (fontBar.progress + d).coerceIn(0, lastLevel)
+            fontBar.progress = np
+            Cfg.setFontLevel(ctx, lastLevel - np); Cfg.setPage(ctx, 0); UnreadWidget.refresh(ctx)
+        }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            for (n in 1..3) addView(weightBtn("$n") {
-                Cfg.setCols(ctx, n); Cfg.setPage(ctx, 0); UnreadWidget.refresh(ctx)
-            })
+            addView(weightBtn("تكبير الخط  A+") { step(-1) })
+            addView(weightBtn("تصغير الخط  A-") { step(1) })
         })
+        root.addView(fontLbl)
+        root.addView(fontBar)
 
         // ---- المظهر ----
         root.addView(label("لون الويدجت"))
