@@ -150,6 +150,15 @@ class MainActivity : Activity() {
 
         // ---- أدوات ----
         root.addView(label("أدوات"))
+        root.addView(btn("استيراد آخر الوسائط من واتساب الآن") {
+            Thread {
+                val r = MediaSaver.importRecent(ctx)
+                runOnUiThread {
+                    Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }.start()
+        })
         root.addView(btn("عرض الوسائط المحفوظة (صور / فيديو / صوت)") {
             startActivity(Intent(ctx, MediaActivity::class.java))
         })
@@ -253,7 +262,8 @@ class MainActivity : Activity() {
         val on = Cfg.mediaEnabled(this)
         mediaBtn.text = if (on) "إيقاف حفظ الصور والفيديو" else "تفعيل حفظ الصور والفيديو"
         mediaStatus.text = (if (on) "الحفظ: مفعّل ✅" else "الحفظ: مغلق") +
-            " — تم حفظ ${Cfg.saved(this)} ملف (في الويدجت، ونسخة في «WhatsApp Saved» بالمعرض). الوسائط المحفوظة: ${Media.all(this).size}"
+            " — تم حفظ ${Cfg.saved(this)} ملف (في الويدجت، ونسخة في «WhatsApp Saved» بالمعرض). الوسائط المحفوظة: ${Media.all(this).size}" +
+            "\n" + (Cfg.diag(this).ifEmpty { "ما صار فحص بعد" })
 
         val items = Store.messages(this)
         list.text = if (items.isEmpty()) "لا توجد رسائل"

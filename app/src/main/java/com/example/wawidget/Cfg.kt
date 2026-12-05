@@ -59,6 +59,10 @@ object Cfg {
     fun viewMedia(c: Context) = prefs(c).getLong("v_media", -1L)
     fun setViewMedia(c: Context, id: Long) = prefs(c).edit().putLong("v_media", id).apply()
 
+    // تشخيص آخر فحص للوسائط
+    fun diag(c: Context): String = prefs(c).getString("mdiag", "") ?: ""
+    fun setDiag(c: Context, t: String) = prefs(c).edit().putString("mdiag", t).apply()
+
     // حفظ الوسائط
     fun mediaEnabled(c: Context) = prefs(c).getBoolean("media", false)
     fun setMediaEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("media", v).apply()

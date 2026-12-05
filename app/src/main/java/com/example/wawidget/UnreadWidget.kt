@@ -219,7 +219,7 @@ class UnreadWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.title, "الوسائط ($cnt)")
                 if (cnt == 0) {
                     rv.setViewVisibility(R.id.empty, View.VISIBLE)
-                    rv.setTextViewText(R.id.empty, "لا توجد وسائط محفوظة\nفعّل «حفظ الوسائط» من التطبيق")
+                    rv.setTextViewText(R.id.empty, "لا توجد وسائط محفوظة\nافتح التطبيق ← «استيراد آخر الوسائط»")
                     rv.setTextColor(R.id.empty, th.sub)
                     return rv
                 }
@@ -306,7 +306,7 @@ class WidgetService : RemoteViewsService() {
 /** type: 0 رسالة/مقطع نص، 1 رابط، 2 وسيط */
 class Row(
     val chat: String, val time: Long, val text: String, val deleted: Boolean,
-    val type: Int = 0, val m: MediaItem? = null, val url: String = ""
+    val type: Int = 0, val m: MediaItem? = null, val url: String = "", val hm: Boolean = false
 )
 
 class Factory(private val c: Context, private val kind: String, private val idx: Int) :
@@ -314,7 +314,10 @@ class Factory(private val c: Context, private val kind: String, private val idx:
 
     private var rows = listOf<Row>()
 
-    private fun msgRow(it: Msg) = Row(it.chat, it.time, it.text, it.deleted, 0, null, Links.first(it.text) ?: "")
+    private var linked = setOf<String>()
+
+    private fun msgRow(it: Msg) =
+        Row(it.chat, it.time, it.text, it.deleted, 0, null, Links.first(it.text) ?: "", linked.contains("${it.chat}|${it.time}"))
 
     private fun load(): List<Row> = when (kind) {
         "list" -> Store.messages(c).map { msgRow(it) }
@@ -332,7 +335,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             if (msg == null) emptyList() else {
                 val out = ArrayList<Row>()
                 for (ch in Store.chunks(msg.text)) out.add(Row(msg.chat, msg.time, ch, msg.deleted))
-                for (mi in Media.forMessage(c, msg.chat, msg.time)) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
+                for (mi in Media.forMessage(c, msg)) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
                 for (u in Links.all(msg.text)) out.add(Row(msg.chat, msg.time, u, msg.deleted, 1, null, u))
                 out
             }
@@ -341,8 +344,15 @@ class Factory(private val c: Context, private val kind: String, private val idx:
         else -> emptyList()
     }
 
-    override fun onCreate() { rows = load() }
-    override fun onDataSetChanged() { rows = load() }
+    private fun reload() {
+        linked = if (kind == "list" || kind == "col")
+            Media.all(c).filter { it.chat != null }.map { "${it.chat}|${it.msgTime}" }.toSet()
+        else emptySet()
+        rows = load()
+    }
+
+    override fun onCreate() { reload() }
+    override fun onDataSetChanged() { reload() }
     override fun onDestroy() {}
     override fun getCount() = rows.size
 
@@ -421,7 +431,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
         rv.setTextViewText(R.id.flag, if (col) "🚫" else "🚫 محذوفة")
         rv.setTextViewText(R.id.chat, r.chat)
         rv.setViewVisibility(R.id.chat, if (col) View.GONE else View.VISIBLE)
-        rv.setTextViewText(R.id.time, if (col) Store.fmt(r.time) else Store.fmtFull(r.time))
+        rv.setTextViewText(R.id.time, (if (r.hm) "📎 " else "") + (if (col) Store.fmt(r.time) else Store.fmtFull(r.time)))
         rv.setTextViewText(R.id.last, shown)
         rv.setTextColor(R.id.chat, th.fg)
         rv.setTextColor(R.id.time, th.accent)

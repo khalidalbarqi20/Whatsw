@@ -93,8 +93,15 @@ object Media {
 
     fun find(c: Context, id: Long): MediaItem? = all(c).firstOrNull { it.id == id }
 
-    fun forMessage(c: Context, chat: String, t: Long): List<MediaItem> =
-        all(c).filter { it.chat == chat && it.msgTime == t }.sortedBy { it.time }
+    /** وسائط الرسالة: المربوطة بها مباشرة، وإلا غير المربوطة القريبة منها بالوقت ونوعها يطابق نص الرسالة */
+    fun forMessage(c: Context, msg: Msg): List<MediaItem> {
+        val l = all(c)
+        val exact = l.filter { it.chat == msg.chat && it.msgTime == msg.time }
+        if (exact.isNotEmpty()) return exact.sortedBy { it.time }
+        return l.filter {
+            it.chat == null && looksLike(it.kind, msg.text) && Math.abs(it.time - msg.time) <= 600_000L
+        }.sortedBy { it.time }
+    }
 
     @Synchronized
     fun clear(c: Context) {
@@ -117,7 +124,7 @@ object Media {
 
     fun guess(c: Context, kind: Int, time: Long): Msg? {
         val msgs = Store.load(c)
-        val best = msgs.filter { looksLike(kind, it.text) && Math.abs(it.time - time) <= 180_000L }
+        val best = msgs.filter { looksLike(kind, it.text) && Math.abs(it.time - time) <= 600_000L }
             .minByOrNull { Math.abs(it.time - time) }
         return best ?: msgs.filter { Math.abs(it.time - time) <= 20_000L }
             .minByOrNull { Math.abs(it.time - time) }
