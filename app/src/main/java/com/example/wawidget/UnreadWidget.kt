@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 
@@ -18,9 +20,17 @@ class UnreadWidget : AppWidgetProvider() {
     companion object {
         fun build(c: Context): RemoteViews {
             val rv = RemoteViews(c.packageName, R.layout.widget)
-            rv.setRemoteAdapter(R.id.list, Intent(c, WidgetService::class.java))
-            rv.setEmptyView(R.id.list, R.id.empty)
-            rv.setTextViewText(R.id.title, "غير المقروءة (${Store.summaries(c).size})")
+            val n = Store.summaries(c).size
+
+            // رابط فريد في كل تحديث يجبر اللانشر على إنشاء قائمة جديدة (شاومي يتجاهل notify أحياناً)
+            val svc = Intent(c, WidgetService::class.java)
+            svc.data = Uri.parse("wa://widget/" + System.currentTimeMillis())
+            rv.setRemoteAdapter(R.id.list, svc)
+
+            rv.setViewVisibility(R.id.list, if (n > 0) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.empty, if (n > 0) View.GONE else View.VISIBLE)
+            rv.setTextViewText(R.id.title, "غير المقروءة ($n)")
+
             val pi = PendingIntent.getActivity(
                 c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
             )
@@ -44,13 +54,13 @@ class WidgetService : RemoteViewsService() {
 
 class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFactory {
     private var items = listOf<ChatSummary>()
-    override fun onCreate() {}
+    override fun onCreate() { items = Store.summaries(c) }
     override fun onDataSetChanged() { items = Store.summaries(c) }
     override fun onDestroy() {}
     override fun getCount() = items.size
     override fun getViewAt(p: Int): RemoteViews {
-        val s = items[p]
         val rv = RemoteViews(c.packageName, R.layout.widget_item)
+        val s = items.getOrNull(p) ?: return rv
         rv.setTextViewText(R.id.chat, if (s.count > 1) "${s.chat} (${s.count})" else s.chat)
         rv.setTextViewText(R.id.last, s.msgs.joinToString("\n") { "• " + it.text })
         rv.setTextViewText(R.id.time, Store.fmt(s.time))
