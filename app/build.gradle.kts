@@ -9,8 +9,19 @@ android {
         applicationId = "com.example.wawidget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = (project.findProperty("verCode") as String?)?.toInt() ?: 1
+        versionName = "build-" + versionCode
+    }
+    signingConfigs {
+        create("fixed") {
+            storeFile = rootProject.file("whatsw.keystore")
+            storePassword = "whatsw123"
+            keyAlias = "whatsw"
+            keyPassword = "whatsw123"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("fixed") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
