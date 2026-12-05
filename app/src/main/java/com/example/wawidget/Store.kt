@@ -55,6 +55,16 @@ object Store {
             ChatSummary(chat, sorted.size, sorted, sorted.last().time)
         }.sortedByDescending { it.time }
 
+    /** كل الرسائل، الأحدث أولاً */
+    fun messages(c: Context): List<Msg> = load(c).sortedByDescending { it.time }
+
+    fun markSeen(c: Context) = prefs(c).edit().putLong("last_seen", System.currentTimeMillis()).apply()
+    fun lastSeen(c: Context): Long = prefs(c).getLong("last_seen", 0L)
+
     fun fmt(t: Long): String =
         SimpleDateFormat("h:mm a", Locale("ar")).format(Date(t))
+
+    /** تاريخ ووقت بالساعة والدقيقة */
+    fun fmtFull(t: Long): String =
+        SimpleDateFormat("d MMM  h:mm a", Locale("ar")).format(Date(t))
 }
