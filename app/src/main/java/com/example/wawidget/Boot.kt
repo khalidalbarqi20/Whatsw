@@ -13,6 +13,7 @@ class BootReceiver : BroadcastReceiver() {
             NotificationListenerService.requestRebind(ComponentName(c, NotifService::class.java))
         } catch (e: Exception) {
         }
+        try { KeepAliveService.start(c) } catch (e: Throwable) {}
         try { UnreadWidget.refresh(c) } catch (e: Throwable) {}
     }
 }

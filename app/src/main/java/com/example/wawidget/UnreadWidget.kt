@@ -15,8 +15,15 @@ import android.widget.RemoteViewsService
 class UnreadWidget : AppWidgetProvider() {
 
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
-        for (id in ids) m.updateAppWidget(id, build(c))
-        notifyLists(c, m, ids)
+        // شاومي أحياناً تفصل خدمة الإشعارات، نطلب إعادة الربط مع كل تحديث دوري
+        try {
+            android.service.notification.NotificationListenerService.requestRebind(ComponentName(c, NotifService::class.java))
+        } catch (e: Exception) {
+        }
+        for (id in ids) {
+            try { m.updateAppWidget(id, safeBuild(c)) } catch (e: Throwable) {}
+        }
+        try { notifyLists(c, m, ids) } catch (e: Throwable) {}
     }
 
     override fun onReceive(c: Context, i: Intent) {
@@ -66,6 +73,17 @@ class UnreadWidget : AppWidgetProvider() {
         private fun notifyLists(c: Context, m: AppWidgetManager, ids: IntArray) {
             for (l in lists(c)) m.notifyAppWidgetViewDataChanged(ids, l)
         }
+
+        /** لو صار خطأ في بناء الويدجت نرجع للعرض العادي بدل ما تتجمد */
+        private fun safeBuild(c: Context): RemoteViews =
+            try {
+                build(c)
+            } catch (e: Throwable) {
+                Cfg.setDiag(c, "خطأ بالودجت: " + (e.message ?: e.javaClass.simpleName))
+                Cfg.clearDetail(c)
+                Cfg.setViewMedia(c, -1L)
+                try { build(c) } catch (e2: Throwable) { RemoteViews(c.packageName, R.layout.widget) }
+            }
 
         private fun stepMedia(c: Context, d: Int) {
             val l = Media.all(c)
@@ -123,7 +141,7 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.v_info, label)
             rv.setTextColor(R.id.v_info, th.fg)
 
-            val bmp = Media.thumb(c, vm, 800)
+            val bmp = try { Media.thumb(c, vm, 640) } catch (e: Throwable) { null }
             if (bmp != null) {
                 rv.setImageViewBitmap(R.id.v_img, bmp)
                 rv.setViewVisibility(R.id.v_img, View.VISIBLE)
@@ -290,8 +308,10 @@ class UnreadWidget : AppWidgetProvider() {
             val m = AppWidgetManager.getInstance(c)
             val ids = m.getAppWidgetIds(ComponentName(c, UnreadWidget::class.java))
             if (ids.isEmpty()) return
-            for (id in ids) m.updateAppWidget(id, build(c))
-            notifyLists(c, m, ids)
+            for (id in ids) {
+                try { m.updateAppWidget(id, safeBuild(c)) } catch (e: Throwable) {}
+            }
+            try { notifyLists(c, m, ids) } catch (e: Throwable) {}
         }
     }
 }
@@ -314,10 +334,12 @@ class Factory(private val c: Context, private val kind: String, private val idx:
 
     private var rows = listOf<Row>()
 
-    private var linked = setOf<String>()
+    private var mediaList = listOf<MediaItem>()
 
-    private fun msgRow(it: Msg) =
-        Row(it.chat, it.time, it.text, it.deleted, 0, null, Links.first(it.text) ?: "", linked.contains("${it.chat}|${it.time}"))
+    private fun msgRow(it: Msg): Row {
+        val mi = Media.forMessage(mediaList, it).firstOrNull()
+        return Row(it.chat, it.time, it.text, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null)
+    }
 
     private fun load(): List<Row> = when (kind) {
         "list" -> Store.messages(c).map { msgRow(it) }
@@ -335,7 +357,11 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             if (msg == null) emptyList() else {
                 val out = ArrayList<Row>()
                 for (ch in Store.chunks(msg.text)) out.add(Row(msg.chat, msg.time, ch, msg.deleted))
-                for (mi in Media.forMessage(c, msg)) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
+                val ml = Media.forMessage(c, msg)
+                for (mi in ml) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
+                if (ml.isEmpty() && Media.kindOf(msg.text) >= 0) {
+                    out.add(Row(msg.chat, msg.time, "⚠️ الملف لم يصل بعد. فعّل التنزيل التلقائي في واتساب وبينحفظ فوراً", msg.deleted))
+                }
                 for (u in Links.all(msg.text)) out.add(Row(msg.chat, msg.time, u, msg.deleted, 1, null, u))
                 out
             }
@@ -345,9 +371,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
     }
 
     private fun reload() {
-        linked = if (kind == "list" || kind == "col")
-            Media.all(c).filter { it.chat != null }.map { "${it.chat}|${it.msgTime}" }.toSet()
-        else emptySet()
+        mediaList = if (kind == "list" || kind == "col") Media.all(c) else emptyList()
         rows = load()
     }
 
@@ -448,6 +472,21 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             rv.setOnClickFillInIntent(R.id.lnk, Intent().putExtra("act", "link").putExtra("url", r.url))
         } else {
             rv.setViewVisibility(R.id.lnk, View.GONE)
+        }
+
+        // معاينة الصورة/الفيديو مباشرة تحت الرسالة (وضع القائمة)، والضغط عليها يفتح العرض الكبير
+        val tm = r.m
+        if (tm != null && !col) {
+            val tb = try { Media.thumb(c, tm, 240) } catch (e: Throwable) { null }
+            if (tb != null) {
+                rv.setImageViewBitmap(R.id.thumb, tb)
+                rv.setViewVisibility(R.id.thumb, View.VISIBLE)
+                rv.setOnClickFillInIntent(R.id.thumb, Intent().putExtra("act", "view").putExtra("mid", tm.id))
+            } else {
+                rv.setViewVisibility(R.id.thumb, View.GONE)
+            }
+        } else {
+            rv.setViewVisibility(R.id.thumb, View.GONE)
         }
 
         val pad = (Cfg.spacing(c) * c.resources.displayMetrics.density).toInt()

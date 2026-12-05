@@ -37,13 +37,16 @@ object Links {
 object Media {
     const val AUTH = "com.example.wawidget.media"
     private const val CAP = 400
+    const val CAPTURE_BASE = 5_000_000_000L
+    private val lock = Any()
 
     private fun prefs(c: Context) = c.getSharedPreferences("mediaidx", Context.MODE_PRIVATE)
     fun dir(c: Context): File = File(c.filesDir, "media").apply { mkdirs() }
     private fun tdir(c: Context): File = File(c.cacheDir, "thumbs").apply { mkdirs() }
 
-    @Synchronized
-    fun all(c: Context): List<MediaItem> {
+    fun all(c: Context): List<MediaItem> = synchronized(lock) { allLocked(c) }
+
+    private fun allLocked(c: Context): List<MediaItem> {
         val out = ArrayList<MediaItem>()
         val arr = try { JSONArray(prefs(c).getString("items", "[]")) } catch (e: Exception) { JSONArray() }
         for (i in 0 until arr.length()) {
@@ -61,7 +64,6 @@ object Media {
         return out.sortedByDescending { it.time }
     }
 
-    @Synchronized
     private fun save(c: Context, list: List<MediaItem>) {
         val arr = JSONArray()
         for (m in list) {
@@ -73,29 +75,70 @@ object Media {
         prefs(c).edit().putString("items", arr.toString()).apply()
     }
 
-    @Synchronized
+    // مهم: refresh للويدجت دايماً خارج القفل (كان سبب deadlock مع Store)
     fun add(c: Context, m: MediaItem) {
-        val list = all(c).toMutableList()
-        if (list.any { it.id == m.id }) return
-        list.add(m)
-        val sorted = list.sortedByDescending { it.time }
-        for (old in sorted.drop(CAP)) File(old.file).delete()
-        save(c, sorted.take(CAP))
-        UnreadWidget.refresh(c)
+        val added = synchronized(lock) {
+            val list = allLocked(c).toMutableList()
+            if (list.any { it.id == m.id }) false else {
+                list.add(m)
+                val sorted = list.sortedByDescending { it.time }
+                for (old in sorted.drop(CAP)) File(old.file).delete()
+                save(c, sorted.take(CAP))
+                true
+            }
+        }
+        if (added) UnreadWidget.refresh(c)
     }
 
-    @Synchronized
     private fun setPub(c: Context, id: Long) {
-        save(c, all(c).map {
-            if (it.id == id) MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, true) else it
-        })
+        synchronized(lock) {
+            save(c, allLocked(c).map {
+                if (it.id == id) MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, true) else it
+            })
+        }
+    }
+
+    /** نشيل نسخ الإشعار المصغّرة لرسالة وصلت لها النسخة الأصلية */
+    fun dropCaptures(c: Context, chat: String, msgTime: Long) {
+        var changed = false
+        synchronized(lock) {
+            val list = allLocked(c)
+            val keep = list.filter { !(it.id >= CAPTURE_BASE && it.chat == chat && it.msgTime == msgTime) }
+            if (keep.size != list.size) {
+                for (m in list) if (m !in keep) File(m.file).delete()
+                save(c, keep)
+                changed = true
+            }
+        }
+        if (changed) UnreadWidget.refresh(c)
+    }
+
+    /** صورة التقطناها من الإشعار نفسه، تنربط بالرسالة مباشرة. يرجع رقمها أو -1 */
+    fun saveCapture(c: Context, bmp: Bitmap?, uri: Uri?, chat: String, msgTime: Long): Long {
+        val id = CAPTURE_BASE + ((msgTime xor chat.hashCode().toLong()) and 0x3FFFFFFFL)
+        if (find(c, id) != null) return -1L
+        val dst = File(dir(c), "${id}_notif.jpg")
+        try {
+            var b: Bitmap? = bmp
+            if (b == null && uri != null) {
+                c.contentResolver.openInputStream(uri)?.use { b = BitmapFactory.decodeStream(it) }
+            }
+            val bb = b ?: return -1L
+            dst.outputStream().use { bb.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        } catch (e: Throwable) {
+            dst.delete()
+            return -1L
+        }
+        add(c, MediaItem(id, 0, dst.path, "wa_$msgTime.jpg", "image/jpeg", msgTime, 0L, chat, msgTime, false))
+        return id
     }
 
     fun find(c: Context, id: Long): MediaItem? = all(c).firstOrNull { it.id == id }
 
     /** وسائط الرسالة: المربوطة بها مباشرة، وإلا غير المربوطة القريبة منها بالوقت ونوعها يطابق نص الرسالة */
-    fun forMessage(c: Context, msg: Msg): List<MediaItem> {
-        val l = all(c)
+    fun forMessage(c: Context, msg: Msg): List<MediaItem> = forMessage(all(c), msg)
+
+    fun forMessage(l: List<MediaItem>, msg: Msg): List<MediaItem> {
         val exact = l.filter { it.chat == msg.chat && it.msgTime == msg.time }
         if (exact.isNotEmpty()) return exact.sortedBy { it.time }
         return l.filter {
@@ -103,11 +146,12 @@ object Media {
         }.sortedBy { it.time }
     }
 
-    @Synchronized
     fun clear(c: Context) {
-        for (m in all(c)) File(m.file).delete()
-        prefs(c).edit().remove("items").apply()
-        tdir(c).listFiles()?.forEach { it.delete() }
+        synchronized(lock) {
+            for (m in allLocked(c)) File(m.file).delete()
+            prefs(c).edit().remove("items").apply()
+            tdir(c).listFiles()?.forEach { it.delete() }
+        }
         UnreadWidget.refresh(c)
     }
 
@@ -122,8 +166,16 @@ object Media {
         return keys.any { s.contains(it) }
     }
 
+    /** نوع الوسيط حسب نص إشعار الرسالة: 0 صورة، 1 فيديو، 2 صوت، -1 ما هي وسيط */
+    fun kindOf(t: String): Int = when {
+        looksLike(0, t) -> 0
+        looksLike(1, t) -> 1
+        looksLike(2, t) -> 2
+        else -> -1
+    }
+
     fun guess(c: Context, kind: Int, time: Long): Msg? {
-        val msgs = Store.load(c)
+        val msgs = Store.load(c) + Store.mediaLog(c)
         val best = msgs.filter { looksLike(kind, it.text) && Math.abs(it.time - time) <= 600_000L }
             .minByOrNull { Math.abs(it.time - time) }
         return best ?: msgs.filter { Math.abs(it.time - time) <= 20_000L }
@@ -170,7 +222,7 @@ object Media {
                     r.release()
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             null
         }
         if (bmp != null) {

@@ -2,6 +2,7 @@ package com.example.wawidget
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -73,6 +74,27 @@ class MainActivity : Activity() {
                 m.requestPinAppWidget(ComponentName(ctx, UnreadWidget::class.java), null, null)
             } else {
                 Toast.makeText(ctx, "اللانشر ما يدعم التثبيت المباشر، أضفها من قائمة الويدجت", Toast.LENGTH_LONG).show()
+            }
+        })
+
+        // ---- صلاحيات تخلّي كل شي تلقائي ----
+        root.addView(label("للتحديث والحفظ التلقائي (مرة وحدة)"))
+        root.addView(btn("1) استثناء من توفير البطارية") {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) {}
+            }
+        })
+        root.addView(btn("2) السماح بالوصول لكل الملفات (لحفظ وسائط واتساب تلقائياً)") {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (e: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (x: Exception) {}
+                }
+            } else {
+                Toast.makeText(ctx, "ما تحتاج هذي الخطوة على نسختك", Toast.LENGTH_SHORT).show()
             }
         })
 
@@ -150,17 +172,15 @@ class MainActivity : Activity() {
 
         // ---- أدوات ----
         root.addView(label("أدوات"))
-        root.addView(btn("استيراد آخر الوسائط من واتساب الآن") {
-            Thread {
-                val r = MediaSaver.importRecent(ctx)
-                runOnUiThread {
-                    Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
-                    render()
-                }
-            }.start()
-        })
+        root.addView(btn("استيراد الوسائط من واتساب (الكل / محادثة / عدة محادثات)") { importDialog() })
         root.addView(btn("عرض الوسائط المحفوظة (صور / فيديو / صوت)") {
             startActivity(Intent(ctx, MediaActivity::class.java))
+        })
+        root.addView(btn("مزامنة إشعارات واتساب الظاهرة الآن") {
+            val s = NotifService.inst
+            val r = if (s == null) "الخدمة غير متصلة" else s.syncActive()
+            Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+            render()
         })
         root.addView(btn("تحديث القائمة") { render() })
         root.addView(btn("مسح الرسائل المحذوفة") {
@@ -177,15 +197,51 @@ class MainActivity : Activity() {
         list = TextView(this).apply { textSize = 14f; setPadding(0, dp(16), 0, 0) }
         root.addView(list)
 
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+        }
+
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
     override fun onResume() {
         super.onResume()
+        KeepAliveService.start(this)
         try {
             NotificationListenerService.requestRebind(ComponentName(this, NotifService::class.java))
         } catch (e: Exception) {}
         render()
+    }
+
+    // ---- الاستيراد: الكل، أو محادثة، أو أكثر من محادثة ----
+    private fun importDialog() {
+        val chats = Store.knownChats(this)
+        if (chats.isEmpty()) { runImport(null); return }
+        val checked = BooleanArray(chats.size)
+        AlertDialog.Builder(this)
+            .setTitle("استيراد الوسائط من…")
+            .setMultiChoiceItems(chats.toTypedArray(), checked) { _, i, b -> checked[i] = b }
+            .setPositiveButton("المحادثات المحددة") { _, _ ->
+                val sel = chats.filterIndexed { i, _ -> checked[i] }.toSet()
+                if (sel.isEmpty()) Toast.makeText(this, "اختر محادثة واحدة على الأقل", Toast.LENGTH_SHORT).show()
+                else runImport(sel)
+            }
+            .setNeutralButton("الكل") { _, _ -> runImport(null) }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun runImport(chats: Set<String>?) {
+        Toast.makeText(this, "جاري الاستيراد...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val r = try { MediaSaver.importRecent(this, chats) } catch (e: Throwable) { "فشل الاستيراد: ${e.message}" }
+            runOnUiThread {
+                Toast.makeText(this, r, Toast.LENGTH_LONG).show()
+                render()
+            }
+        }.start()
     }
 
     // ---- الوسائط ----
@@ -257,13 +313,20 @@ class MainActivity : Activity() {
         val seen = Store.lastSeen(this)
         status.text = (if (enabled) "الوصول للإشعارات: مفعّل ✅" else "الوصول للإشعارات: غير مفعّل ❌") +
             "\nالنسخة: build ${currentBuild()}" +
-            "\nآخر إشعار واتساب وصل: " + (if (seen == 0L) "ولا واحد بعد" else Store.fmtFull(seen))
+            "\nآخر إشعار واتساب وصل: " + (if (seen == 0L) "ولا واحد بعد" else Store.fmtFull(seen)) +
+            "\nآخر معالجة: " + Cfg.ndiag(this).ifEmpty { "-" } +
+            "\nالخدمة: " + (if (NotifService.connected()) "متصلة ✅" else "غير متصلة ❌ (أوقف الوصول للإشعارات وشغّله من جديد)") +
+            "\nإشعارات واتساب اللي وصلت للخدمة: ${Cfg.posted(this)}" +
+            "\nآخر إشعار خام: " + Cfg.raw(this).ifEmpty { "-" }
 
         val on = Cfg.mediaEnabled(this)
         mediaBtn.text = if (on) "إيقاف حفظ الصور والفيديو" else "تفعيل حفظ الصور والفيديو"
         mediaStatus.text = (if (on) "الحفظ: مفعّل ✅" else "الحفظ: مغلق") +
             " — تم حفظ ${Cfg.saved(this)} ملف (في الويدجت، ونسخة في «WhatsApp Saved» بالمعرض). الوسائط المحفوظة: ${Media.all(this).size}" +
-            "\n" + (Cfg.diag(this).ifEmpty { "ما صار فحص بعد" })
+            "\nكل الملفات: " + (if (MediaSaver.hasAllFiles(this)) "مفعّل ✅" else "غير مفعّل ❌ (يلزم لحفظ الوسائط تلقائياً)") +
+            "\nالبطارية: " + (if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) "بدون قيود ✅" else "مقيّدة ❌") +
+            "\n" + (Cfg.diag(this).ifEmpty { "ما صار فحص بعد" }) +
+            "\nملاحظة: التطبيق ما يقدر يحمّل من سيرفر واتساب، فعّل «التنزيل التلقائي» للصور في واتساب (واي فاي + بيانات) عشان تنحفظ فوراً."
 
         val items = Store.messages(this)
         list.text = if (items.isEmpty()) "لا توجد رسائل"

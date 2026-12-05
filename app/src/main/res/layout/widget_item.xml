@@ -48,6 +48,14 @@
         android:textColor="#E6FFFFFF"
         android:textSize="14sp" />
 
+    <ImageView
+        android:id="@+id/thumb"
+        android:layout_width="120dp"
+        android:layout_height="120dp"
+        android:layout_marginTop="4dp"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/lnk"
         android:layout_width="wrap_content"
