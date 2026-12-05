@@ -15,15 +15,8 @@ import android.widget.RemoteViewsService
 class UnreadWidget : AppWidgetProvider() {
 
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
-        // شاومي أحياناً تفصل خدمة الإشعارات، نطلب إعادة الربط مع كل تحديث دوري
-        try {
-            android.service.notification.NotificationListenerService.requestRebind(ComponentName(c, NotifService::class.java))
-        } catch (e: Exception) {
-        }
-        for (id in ids) {
-            try { m.updateAppWidget(id, safeBuild(c)) } catch (e: Throwable) {}
-        }
-        try { notifyLists(c, m, ids) } catch (e: Throwable) {}
+        for (id in ids) m.updateAppWidget(id, build(c))
+        notifyLists(c, m, ids)
     }
 
     override fun onReceive(c: Context, i: Intent) {
@@ -73,17 +66,6 @@ class UnreadWidget : AppWidgetProvider() {
         private fun notifyLists(c: Context, m: AppWidgetManager, ids: IntArray) {
             for (l in lists(c)) m.notifyAppWidgetViewDataChanged(ids, l)
         }
-
-        /** لو صار خطأ في بناء الويدجت نرجع للعرض العادي بدل ما تتجمد */
-        private fun safeBuild(c: Context): RemoteViews =
-            try {
-                build(c)
-            } catch (e: Throwable) {
-                Cfg.setDiag(c, "خطأ بالودجت: " + (e.message ?: e.javaClass.simpleName))
-                Cfg.clearDetail(c)
-                Cfg.setViewMedia(c, -1L)
-                try { build(c) } catch (e2: Throwable) { RemoteViews(c.packageName, R.layout.widget) }
-            }
 
         private fun stepMedia(c: Context, d: Int) {
             val l = Media.all(c)
@@ -141,7 +123,7 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.v_info, label)
             rv.setTextColor(R.id.v_info, th.fg)
 
-            val bmp = try { Media.thumb(c, vm, 640) } catch (e: Throwable) { null }
+            val bmp = Media.thumb(c, vm, 800)
             if (bmp != null) {
                 rv.setImageViewBitmap(R.id.v_img, bmp)
                 rv.setViewVisibility(R.id.v_img, View.VISIBLE)
@@ -308,10 +290,8 @@ class UnreadWidget : AppWidgetProvider() {
             val m = AppWidgetManager.getInstance(c)
             val ids = m.getAppWidgetIds(ComponentName(c, UnreadWidget::class.java))
             if (ids.isEmpty()) return
-            for (id in ids) {
-                try { m.updateAppWidget(id, safeBuild(c)) } catch (e: Throwable) {}
-            }
-            try { notifyLists(c, m, ids) } catch (e: Throwable) {}
+            for (id in ids) m.updateAppWidget(id, build(c))
+            notifyLists(c, m, ids)
         }
     }
 }
@@ -355,11 +335,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             if (msg == null) emptyList() else {
                 val out = ArrayList<Row>()
                 for (ch in Store.chunks(msg.text)) out.add(Row(msg.chat, msg.time, ch, msg.deleted))
-                val ml = Media.forMessage(c, msg)
-                for (mi in ml) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
-                if (ml.isEmpty() && Media.kindOf(msg.text) >= 0) {
-                    out.add(Row(msg.chat, msg.time, "⚠️ الملف لم يصل بعد. فعّل التنزيل التلقائي في واتساب وبينحفظ فوراً", msg.deleted))
-                }
+                for (mi in Media.forMessage(c, msg)) out.add(Row(msg.chat, msg.time, mi.name, msg.deleted, 2, mi))
                 for (u in Links.all(msg.text)) out.add(Row(msg.chat, msg.time, u, msg.deleted, 1, null, u))
                 out
             }

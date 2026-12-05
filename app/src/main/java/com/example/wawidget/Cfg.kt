@@ -70,18 +70,4 @@ object Cfg {
     fun addSaved(c: Context, n: Int) = prefs(c).edit().putInt("saved", saved(c) + n).apply()
     fun lastId(c: Context, key: String) = prefs(c).getLong(key, -1L)
     fun setLastId(c: Context, key: String, v: Long) = prefs(c).edit().putLong(key, v).apply()
-
-    // وقت تفعيل الحفظ (نحفظ فقط الملفات الأحدث منه)
-    fun mediaSince(c: Context) = prefs(c).getLong("m_since", 0L)
-    fun setMediaSince(c: Context, v: Long) = prefs(c).edit().putLong("m_since", v).apply()
-
-    // تشخيص آخر إشعار واتساب تمت معالجته
-    fun ndiag(c: Context): String = prefs(c).getString("ndiag", "") ?: ""
-    fun setNDiag(c: Context, t: String) = prefs(c).edit().putString("ndiag", t).apply()
-
-    // عدّاد إشعارات واتساب اللي وصلت للخدمة + آخر إشعار خام (للتشخيص)
-    fun posted(c: Context) = prefs(c).getInt("posted", 0)
-    fun bumpPosted(c: Context) = prefs(c).edit().putInt("posted", posted(c) + 1).apply()
-    fun raw(c: Context): String = prefs(c).getString("raw", "") ?: ""
-    fun setRaw(c: Context, t: String) = prefs(c).edit().putString("raw", t).apply()
 }
