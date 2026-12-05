@@ -80,10 +80,13 @@ class MainActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(weightBtn("قائمة") {
-                Cfg.setMode(ctx, 0); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); UnreadWidget.refresh(ctx)
+                Player.stop(); Cfg.setMode(ctx, 0); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
             })
             addView(weightBtn("أعمدة") {
-                Cfg.setMode(ctx, 1); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); UnreadWidget.refresh(ctx)
+                Player.stop(); Cfg.setMode(ctx, 1); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
+            })
+            addView(weightBtn("وسائط") {
+                Player.stop(); Cfg.setMode(ctx, 2); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
             })
         })
         root.addView(label("حجم الخط (تصغيره يزيد الأعمدة، تكبيره يقللها)"))
@@ -138,7 +141,7 @@ class MainActivity : Activity() {
         })
 
         // ---- حفظ الصور والفيديو ----
-        root.addView(label("حفظ الصور والفيديو قبل ما تنحذف"))
+        root.addView(label("حفظ الصور والفيديو والصوتيات وعرضها في الويدجت (حتى لو انحذفت)"))
         mediaBtn = btn("") { toggleMedia() }
         mediaStatus = TextView(this).apply { textSize = 14f }
         root.addView(mediaBtn)
@@ -149,6 +152,10 @@ class MainActivity : Activity() {
         root.addView(btn("تحديث القائمة") { render() })
         root.addView(btn("مسح الرسائل المحذوفة") {
             Store.clearDeleted(ctx); render()
+        })
+        root.addView(btn("مسح الوسائط المحفوظة في الويدجت") {
+            Player.stop(); Cfg.setViewMedia(ctx, -1L); Media.clear(ctx); render()
+            Toast.makeText(ctx, "تم مسح الوسائط من الويدجت (نسخ المعرض ما انمسحت)", Toast.LENGTH_LONG).show()
         })
         root.addView(btn("تحديث التطبيق") { updateApp() })
         updateStatus = TextView(this).apply { textSize = 14f }
@@ -179,7 +186,7 @@ class MainActivity : Activity() {
         if (MediaSaver.hasPermission(this)) enableMedia()
         else {
             val perms = if (Build.VERSION.SDK_INT >= 33)
-                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
             else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
             requestPermissions(perms, 7)
         }
@@ -242,7 +249,7 @@ class MainActivity : Activity() {
         val on = Cfg.mediaEnabled(this)
         mediaBtn.text = if (on) "إيقاف حفظ الصور والفيديو" else "تفعيل حفظ الصور والفيديو"
         mediaStatus.text = (if (on) "الحفظ: مفعّل ✅" else "الحفظ: مغلق") +
-            " — تم حفظ ${Cfg.saved(this)} ملف في «Pictures/WhatsApp Saved» و«Movies/WhatsApp Saved»"
+            " — تم حفظ ${Cfg.saved(this)} ملف (في الويدجت، ونسخة في «WhatsApp Saved» بالمعرض). الوسائط المحفوظة: ${Media.all(this).size}"
 
         val items = Store.messages(this)
         list.text = if (items.isEmpty()) "لا توجد رسائل"

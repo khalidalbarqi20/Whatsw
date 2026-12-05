@@ -55,6 +55,10 @@ object Cfg {
         prefs(c).edit().putString("d_chat", chat).putLong("d_time", t).apply()
     fun clearDetail(c: Context) = prefs(c).edit().remove("d_chat").remove("d_time").apply()
 
+    // الوسيط المفتوح للعرض داخل الويدجت (-1 = لا شي)
+    fun viewMedia(c: Context) = prefs(c).getLong("v_media", -1L)
+    fun setViewMedia(c: Context, id: Long) = prefs(c).edit().putLong("v_media", id).apply()
+
     // حفظ الوسائط
     fun mediaEnabled(c: Context) = prefs(c).getBoolean("media", false)
     fun setMediaEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("media", v).apply()

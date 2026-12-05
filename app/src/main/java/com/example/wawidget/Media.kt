@@ -1,0 +1,276 @@
+package com.example.wawidget
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileNotFoundException
+
+/** kind: 0 صورة، 1 فيديو، 2 صوت */
+class MediaItem(
+    val id: Long, val kind: Int, val file: String, val name: String, val mime: String,
+    val time: Long, val dur: Long, val chat: String?, val msgTime: Long, val pub: Boolean
+)
+
+object Links {
+    private val re = Regex("""(https?://|www\.)[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    fun all(t: String): List<String> =
+        re.findAll(t).map { it.value.trimEnd('.', ',', ')', '!', '?', '،', ':', ';') }.distinct().toList()
+    fun first(t: String): String? = all(t).firstOrNull()
+    fun fix(u: String) = if (u.startsWith("www.", true)) "https://$u" else u
+}
+
+object Media {
+    const val AUTH = "com.example.wawidget.media"
+    private const val CAP = 400
+
+    private fun prefs(c: Context) = c.getSharedPreferences("mediaidx", Context.MODE_PRIVATE)
+    fun dir(c: Context): File = File(c.filesDir, "media").apply { mkdirs() }
+    private fun tdir(c: Context): File = File(c.cacheDir, "thumbs").apply { mkdirs() }
+
+    @Synchronized
+    fun all(c: Context): List<MediaItem> {
+        val out = ArrayList<MediaItem>()
+        val arr = try { JSONArray(prefs(c).getString("items", "[]")) } catch (e: Exception) { JSONArray() }
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val f = o.getString("f")
+            if (!File(f).exists()) continue
+            out.add(
+                MediaItem(
+                    o.getLong("id"), o.getInt("k"), f, o.getString("n"),
+                    o.optString("mt", "application/octet-stream"), o.getLong("t"), o.optLong("d", 0L),
+                    if (o.has("c")) o.getString("c") else null, o.optLong("mtm", -1L), o.optBoolean("p", false)
+                )
+            )
+        }
+        return out.sortedByDescending { it.time }
+    }
+
+    @Synchronized
+    private fun save(c: Context, list: List<MediaItem>) {
+        val arr = JSONArray()
+        for (m in list) {
+            val o = JSONObject().put("id", m.id).put("k", m.kind).put("f", m.file).put("n", m.name)
+                .put("mt", m.mime).put("t", m.time).put("d", m.dur).put("mtm", m.msgTime).put("p", m.pub)
+            if (m.chat != null) o.put("c", m.chat)
+            arr.put(o)
+        }
+        prefs(c).edit().putString("items", arr.toString()).apply()
+    }
+
+    @Synchronized
+    fun add(c: Context, m: MediaItem) {
+        val list = all(c).toMutableList()
+        if (list.any { it.id == m.id }) return
+        list.add(m)
+        val sorted = list.sortedByDescending { it.time }
+        for (old in sorted.drop(CAP)) File(old.file).delete()
+        save(c, sorted.take(CAP))
+        UnreadWidget.refresh(c)
+    }
+
+    @Synchronized
+    private fun setPub(c: Context, id: Long) {
+        save(c, all(c).map {
+            if (it.id == id) MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, true) else it
+        })
+    }
+
+    fun find(c: Context, id: Long): MediaItem? = all(c).firstOrNull { it.id == id }
+
+    fun forMessage(c: Context, chat: String, t: Long): List<MediaItem> =
+        all(c).filter { it.chat == chat && it.msgTime == t }.sortedBy { it.time }
+
+    @Synchronized
+    fun clear(c: Context) {
+        for (m in all(c)) File(m.file).delete()
+        prefs(c).edit().remove("items").apply()
+        tdir(c).listFiles()?.forEach { it.delete() }
+        UnreadWidget.refresh(c)
+    }
+
+    // ---- ربط الوسيط برسالته ----
+    private fun looksLike(kind: Int, t: String): Boolean {
+        val s = t.lowercase()
+        val keys = when (kind) {
+            0 -> listOf("📷", "photo", "image", "صورة")
+            1 -> listOf("🎥", "📹", "video", "فيديو")
+            else -> listOf("🎤", "🎵", "🎧", "voice", "audio", "صوت")
+        }
+        return keys.any { s.contains(it) }
+    }
+
+    fun guess(c: Context, kind: Int, time: Long): Msg? {
+        val msgs = Store.load(c)
+        val best = msgs.filter { looksLike(kind, it.text) && Math.abs(it.time - time) <= 180_000L }
+            .minByOrNull { Math.abs(it.time - time) }
+        return best ?: msgs.filter { Math.abs(it.time - time) <= 20_000L }
+            .minByOrNull { Math.abs(it.time - time) }
+    }
+
+    fun fmtDur(ms: Long): String {
+        if (ms <= 0) return ""
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    fun fileUri(c: Context, m: MediaItem): Uri =
+        Uri.parse("content://$AUTH/" + Uri.encode(File(m.file).name))
+
+    // ---- المصغرات ----
+    private fun scaleDown(b: Bitmap, px: Int): Bitmap {
+        val mx = maxOf(b.width, b.height)
+        if (mx <= px) return b
+        val f = px.toFloat() / mx
+        return Bitmap.createScaledBitmap(
+            b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true
+        )
+    }
+
+    fun thumb(c: Context, m: MediaItem, px: Int): Bitmap? {
+        if (m.kind == 2) return null
+        val cf = File(tdir(c), "${m.id}_$px.jpg")
+        if (cf.exists()) BitmapFactory.decodeFile(cf.path)?.let { return it }
+        val bmp: Bitmap? = try {
+            if (m.kind == 0) {
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(m.file, o)
+                var s = 1
+                while (o.outWidth / (s * 2) >= px && o.outHeight / (s * 2) >= px) s *= 2
+                val o2 = BitmapFactory.Options().apply { inSampleSize = s }
+                BitmapFactory.decodeFile(m.file, o2)?.let { scaleDown(it, px) }
+            } else {
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(m.file)
+                    r.getFrameAtTime(0)?.let { scaleDown(it, px) }
+                } finally {
+                    r.release()
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+        if (bmp != null) {
+            try { cf.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) } } catch (e: Exception) {}
+        }
+        return bmp
+    }
+
+    // ---- نسخة في المعرض ----
+    fun pubCopy(c: Context, m: MediaItem): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        return try {
+            val coll: Uri
+            val base: String
+            when (m.kind) {
+                0 -> { coll = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; base = "Pictures" }
+                1 -> { coll = MediaStore.Video.Media.EXTERNAL_CONTENT_URI; base = "Movies" }
+                else -> { coll = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI; base = "Music" }
+            }
+            val v = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, m.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, m.mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$base/WhatsApp Saved")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val dst = c.contentResolver.insert(coll, v) ?: return false
+            File(m.file).inputStream().use { ins ->
+                c.contentResolver.openOutputStream(dst)?.use { out -> ins.copyTo(out) }
+            }
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            c.contentResolver.update(dst, done, null, null)
+            setPub(c, m.id)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+}
+
+/** تشغيل الصوتيات داخل الويدجت */
+object Player {
+    private var mp: MediaPlayer? = null
+    private var playing = -1L
+
+    fun isPlaying(id: Long) = playing == id && (try { mp?.isPlaying == true } catch (e: Exception) { false })
+
+    fun stop() {
+        try { mp?.release() } catch (e: Exception) {}
+        mp = null
+        playing = -1L
+    }
+
+    fun toggle(c: Context, m: MediaItem) {
+        val cur = mp
+        if (cur != null && playing == m.id) {
+            try { if (cur.isPlaying) cur.pause() else cur.start() } catch (e: Exception) { stop() }
+            return
+        }
+        stop()
+        val p = MediaPlayer()
+        try {
+            p.setDataSource(m.file)
+            p.setOnCompletionListener { stop(); UnreadWidget.refresh(c.applicationContext) }
+            p.prepare()
+            p.start()
+            mp = p
+            playing = m.id
+        } catch (e: Exception) {
+            try { p.release() } catch (x: Exception) {}
+            mp = null
+            playing = -1L
+        }
+    }
+}
+
+/** يسمح لتطبيقات العرض الخارجية بقراءة ملفات الوسائط المحفوظة */
+class MediaProvider : ContentProvider() {
+    override fun onCreate() = true
+
+    private fun fileOf(uri: Uri): File? {
+        val ctx = context ?: return null
+        val n = uri.lastPathSegment ?: return null
+        val f = File(Media.dir(ctx), n)
+        return if (f.exists() && f.parentFile == Media.dir(ctx)) f else null
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        val f = fileOf(uri) ?: throw FileNotFoundException()
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? {
+        val f = fileOf(uri) ?: return null
+        val cur = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
+        cur.addRow(arrayOf<Any>(f.name, f.length()))
+        return cur
+    }
+
+    override fun getType(uri: Uri): String? {
+        val ext = (uri.lastPathSegment ?: "").substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "opus", "ogg" -> "audio/ogg"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        }
+    }
+
+    override fun insert(uri: Uri, v: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
+}
