@@ -110,6 +110,7 @@ class UnreadWidget : AppWidgetProvider() {
 
         private fun viewer(c: Context, rv: RemoteViews, th: Preset, vm: MediaItem): RemoteViews {
             rv.setViewVisibility(R.id.panel_viewer, View.VISIBLE)
+            rv.setViewVisibility(R.id.head, View.GONE)
             rv.setTextViewText(R.id.v_title, vm.chat ?: "وسائط")
             rv.setTextColor(R.id.v_title, th.fg)
             rv.setTextViewText(R.id.v_time, Store.fmtFull(vm.time))
@@ -122,12 +123,13 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.v_info, label)
             rv.setTextColor(R.id.v_info, th.fg)
 
-            val bmp = Media.thumb(c, vm, 640)
+            val bmp = Media.thumb(c, vm, 800)
             if (bmp != null) {
                 rv.setImageViewBitmap(R.id.v_img, bmp)
                 rv.setViewVisibility(R.id.v_img, View.VISIBLE)
             } else {
                 rv.setViewVisibility(R.id.v_img, View.GONE)
+                if (vm.kind != 2) rv.setTextViewText(R.id.v_info, label + "\n(تعذّر عرض المعاينة، اضغط «فتح»)")
             }
 
             for (b in intArrayOf(R.id.btn_vback, R.id.btn_vprev, R.id.btn_vnext, R.id.btn_play, R.id.btn_open, R.id.btn_dl)) {

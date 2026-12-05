@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.text.util.Linkify
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -149,6 +150,9 @@ class MainActivity : Activity() {
 
         // ---- أدوات ----
         root.addView(label("أدوات"))
+        root.addView(btn("عرض الوسائط المحفوظة (صور / فيديو / صوت)") {
+            startActivity(Intent(ctx, MediaActivity::class.java))
+        })
         root.addView(btn("تحديث القائمة") { render() })
         root.addView(btn("مسح الرسائل المحذوفة") {
             Store.clearDeleted(ctx); render()
@@ -256,6 +260,7 @@ class MainActivity : Activity() {
         else items.joinToString("\n\n") {
             (if (it.deleted) "🚫 [محذوفة] " else "") + "${it.chat} — ${Store.fmtFull(it.time)}\n${it.text}"
         }
+        Linkify.addLinks(list, Linkify.WEB_URLS)
         UnreadWidget.refresh(this)
     }
 }

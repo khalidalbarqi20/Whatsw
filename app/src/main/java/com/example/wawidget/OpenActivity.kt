@@ -43,11 +43,12 @@ class OpenActivity : Activity() {
                 UnreadWidget.refresh(ctx)
             }
             "open" -> {
-                val m = Media.find(ctx, i.getLongExtra("mid", -1L)) ?: return
-                val mime = if (m.mime.contains("opus", true) || m.mime.contains("ogg", true)) "audio/ogg" else m.mime
-                val v = Intent(Intent.ACTION_VIEW).setDataAndType(Media.fileUri(ctx, m), mime)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                try { startActivity(v) } catch (e: ActivityNotFoundException) { toast(ctx, "ما فيه تطبيق يفتح هذا الملف") }
+                val id = i.getLongExtra("mid", -1L)
+                if (Media.find(ctx, id) == null) return
+                startActivity(
+                    Intent(ctx, MediaActivity::class.java).putExtra("mid", id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             }
             "dl" -> {
                 val m = Media.find(ctx, i.getLongExtra("mid", -1L)) ?: return
