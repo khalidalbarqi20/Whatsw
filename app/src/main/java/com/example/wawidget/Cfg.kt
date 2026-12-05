@@ -17,6 +17,7 @@ object Cfg {
 
     private fun prefs(c: Context) = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
 
+    // المظهر
     fun presetIndex(c: Context) = prefs(c).getInt("preset", 0).coerceIn(0, presets.size - 1)
     fun theme(c: Context) = presets[presetIndex(c)]
     fun setPreset(c: Context, i: Int) = prefs(c).edit().putInt("preset", i).apply()
@@ -25,4 +26,33 @@ object Cfg {
     fun transparency(c: Context) = prefs(c).getInt("transp", 10).coerceIn(0, 100)
     fun setTransparency(c: Context, p: Int) = prefs(c).edit().putInt("transp", p).apply()
     fun alpha255(c: Context) = ((100 - transparency(c)) * 255 / 100)
+
+    // المسافة بين الرسائل (dp)
+    fun spacing(c: Context) = prefs(c).getInt("spacing", 8).coerceIn(0, 32)
+    fun setSpacing(c: Context, v: Int) = prefs(c).edit().putInt("spacing", v).apply()
+
+    // وضع العرض: 0 قائمة، 1 أعمدة
+    fun mode(c: Context) = prefs(c).getInt("mode", 0)
+    fun setMode(c: Context, m: Int) = prefs(c).edit().putInt("mode", m).apply()
+    fun cols(c: Context) = prefs(c).getInt("cols", 2).coerceIn(1, 3)
+    fun setCols(c: Context, n: Int) = prefs(c).edit().putInt("cols", n).apply()
+    fun page(c: Context) = prefs(c).getInt("page", 0)
+    fun setPage(c: Context, p: Int) = prefs(c).edit().putInt("page", p).apply()
+
+    // الرسالة المفتوحة للقراءة الكاملة
+    fun detail(c: Context): Pair<String, Long>? {
+        val ch = prefs(c).getString("d_chat", null) ?: return null
+        return Pair(ch, prefs(c).getLong("d_time", 0L))
+    }
+    fun setDetail(c: Context, chat: String, t: Long) =
+        prefs(c).edit().putString("d_chat", chat).putLong("d_time", t).apply()
+    fun clearDetail(c: Context) = prefs(c).edit().remove("d_chat").remove("d_time").apply()
+
+    // حفظ الوسائط
+    fun mediaEnabled(c: Context) = prefs(c).getBoolean("media", false)
+    fun setMediaEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("media", v).apply()
+    fun saved(c: Context) = prefs(c).getInt("saved", 0)
+    fun addSaved(c: Context, n: Int) = prefs(c).edit().putInt("saved", saved(c) + n).apply()
+    fun lastId(c: Context, key: String) = prefs(c).getLong(key, -1L)
+    fun setLastId(c: Context, key: String, v: Long) = prefs(c).edit().putLong(key, v).apply()
 }
