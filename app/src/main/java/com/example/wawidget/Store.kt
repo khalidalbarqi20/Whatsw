@@ -13,26 +13,32 @@ data class ChatSummary(val chat: String, val count: Int, val msgs: List<Msg>, va
 object Store {
     private const val WINDOW_MS = 12 * 60 * 60 * 1000L
     private const val DELETED_WINDOW_MS = 3 * 24 * 60 * 60 * 1000L
+    private const val MLOG_MS = 30L * 24 * 60 * 60 * 1000L
+    private const val MLOG_CAP = 600
+    private const val CHATS_CAP = 300
+
+    // مهم: ما نستدعي الويدجت (refresh) أبداً وإحنا ماسكين قفل، عشان ما يصير deadlock مع قفل Media
+    private val lock = Any()
+    private val mlock = Any()
 
     private fun prefs(c: Context) = c.getSharedPreferences("wa", Context.MODE_PRIVATE)
+    private fun mprefs(c: Context) = c.getSharedPreferences("wa_mlog", Context.MODE_PRIVATE)
 
-    @Synchronized
-    fun load(c: Context): MutableList<Msg> {
+    private fun loadLocked(c: Context): MutableList<Msg> {
         val out = mutableListOf<Msg>()
         val arr = try { JSONArray(prefs(c).getString("items", "[]")) } catch (e: Exception) { JSONArray() }
         val now = System.currentTimeMillis()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val t = o.getLong("t")
+            val o = arr.optJSONObject(i) ?: continue
+            val t = o.optLong("t", 0L)
             val d = o.optBoolean("d", false)
             val cutoff = now - (if (d) DELETED_WINDOW_MS else WINDOW_MS)
-            if (t >= cutoff) out.add(Msg(o.getString("c"), o.getString("m"), t, d))
+            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t, d))
         }
         return out
     }
 
-    @Synchronized
-    private fun save(c: Context, list: List<Msg>) {
+    private fun saveLocked(c: Context, list: List<Msg>) {
         val arr = JSONArray()
         for (m in list) arr.put(
             JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time).put("d", m.deleted)
@@ -40,51 +46,70 @@ object Store {
         prefs(c).edit().putString("items", arr.toString()).apply()
     }
 
-    @Synchronized
+    fun load(c: Context): MutableList<Msg> = synchronized(lock) { loadLocked(c) }
+
     fun add(c: Context, msgs: List<Msg>) {
         if (msgs.isEmpty()) return
-        val list = load(c)
-        for (m in msgs) {
-            if (list.none { it.chat == m.chat && it.time == m.time && it.text == m.text }) list.add(m)
+        val changed = synchronized(lock) {
+            val list = loadLocked(c)
+            var ch = false
+            for (m in msgs) {
+                if (list.none { it.chat == m.chat && it.time == m.time && it.text == m.text }) {
+                    list.add(m)
+                    ch = true
+                }
+            }
+            if (ch) saveLocked(c, list)
+            ch
         }
-        save(c, list)
-        UnreadWidget.refresh(c)
+        logMedia(c, msgs)
+        if (changed) UnreadWidget.refresh(c)
     }
 
     /** تعليم رسالة موجودة (نفس المحادثة ونفس وقتها) كمحذوفة مع بقاء نصها الأصلي */
-    @Synchronized
     fun markDeleted(c: Context, chat: String, time: Long): Boolean {
-        val list = load(c)
-        val i = list.indexOfFirst { it.chat == chat && it.time == time }
-        if (i < 0) return false
-        if (!list[i].deleted) {
-            list[i] = list[i].copy(deleted = true)
-            save(c, list)
-            UnreadWidget.refresh(c)
+        var found = false
+        var changed = false
+        synchronized(lock) {
+            val list = loadLocked(c)
+            val i = list.indexOfFirst { it.chat == chat && it.time == time }
+            if (i >= 0) {
+                found = true
+                if (!list[i].deleted) {
+                    list[i] = list[i].copy(deleted = true)
+                    saveLocked(c, list)
+                    changed = true
+                }
+            }
         }
-        return true
+        if (changed) UnreadWidget.refresh(c)
+        return found
     }
 
     /** لو وصل إشعار حذف بدون ما نعرف الرسالة الأصلية */
-    @Synchronized
     fun addPlaceholder(c: Context, chat: String, time: Long) {
-        val list = load(c)
-        if (list.any { it.chat == chat && it.time == time }) return
-        list.add(Msg(chat, "رسالة محذوفة (ما انحفظ نصها)", time, true))
-        save(c, list)
+        var changed = false
+        synchronized(lock) {
+            val list = loadLocked(c)
+            if (list.none { it.chat == chat && it.time == time }) {
+                list.add(Msg(chat, "رسالة محذوفة (ما انحفظ نصها)", time, true))
+                saveLocked(c, list)
+                changed = true
+            }
+        }
+        if (changed) UnreadWidget.refresh(c)
+    }
+
+    /** المحادثة انقرأت: نحذف رسائلها (اللي وقتها قبل upTo) من الويدجت لكن نبقي المحذوفة */
+    fun clearChat(c: Context, chat: String, upTo: Long = Long.MAX_VALUE) {
+        synchronized(lock) {
+            saveLocked(c, loadLocked(c).filter { it.chat != chat || it.deleted || it.time > upTo })
+        }
         UnreadWidget.refresh(c)
     }
 
-    /** المحادثة انقرأت: نحذف رسائلها من الويدجت لكن نبقي المحذوفة */
-    @Synchronized
-    fun clearChat(c: Context, chat: String) {
-        save(c, load(c).filter { it.chat != chat || it.deleted })
-        UnreadWidget.refresh(c)
-    }
-
-    @Synchronized
     fun clearDeleted(c: Context) {
-        save(c, load(c).filter { !it.deleted })
+        synchronized(lock) { saveLocked(c, loadLocked(c).filter { !it.deleted }) }
         UnreadWidget.refresh(c)
     }
 
@@ -99,6 +124,74 @@ object Store {
 
     fun find(c: Context, chat: String, t: Long): Msg? =
         load(c).firstOrNull { it.chat == chat && it.time == t }
+
+    // ---- سجل رسائل الوسائط (30 يوم) وأسماء المحادثات المعروفة، للاستيراد حسب المحادثة ----
+    private fun readLog(c: Context): MutableList<Msg> {
+        val out = ArrayList<Msg>()
+        val arr = try { JSONArray(mprefs(c).getString("items", "[]")) } catch (e: Exception) { JSONArray() }
+        val cutoff = System.currentTimeMillis() - MLOG_MS
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val t = o.optLong("t", 0L)
+            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t))
+        }
+        return out
+    }
+
+    private fun logMedia(c: Context, msgs: List<Msg>) {
+        val add = msgs.filter { Media.kindOf(it.text) >= 0 }
+        if (add.isEmpty()) return
+        try {
+            synchronized(mlock) {
+                val list = readLog(c)
+                for (m in add) {
+                    if (list.none { it.chat == m.chat && it.time == m.time }) list.add(m)
+                }
+                val keep = list.sortedByDescending { it.time }.take(MLOG_CAP)
+                val arr = JSONArray()
+                for (m in keep) arr.put(JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time))
+                mprefs(c).edit().putString("items", arr.toString()).apply()
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    fun mediaLog(c: Context): List<Msg> =
+        try { synchronized(mlock) { readLog(c) } } catch (e: Exception) { emptyList() }
+
+    fun noteChat(c: Context, chat: String, time: Long) {
+        try {
+            synchronized(mlock) {
+                val o = try { JSONObject(mprefs(c).getString("chats", "{}")) } catch (e: Exception) { JSONObject() }
+                if (time > o.optLong(chat, 0L)) o.put(chat, time)
+                if (o.length() > CHATS_CAP) {
+                    val names = o.keys().asSequence().toList().sortedBy { o.optLong(it, 0L) }
+                    for (n in names.take(o.length() - CHATS_CAP)) o.remove(n)
+                }
+                mprefs(c).edit().putString("chats", o.toString()).apply()
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** كل المحادثات اللي عرفناها، الأحدث أولاً */
+    fun knownChats(c: Context): List<String> {
+        val times = HashMap<String, Long>()
+        try {
+            synchronized(mlock) {
+                val o = JSONObject(mprefs(c).getString("chats", "{}"))
+                for (k in o.keys()) times[k] = o.optLong(k, 0L)
+            }
+        } catch (e: Exception) {
+        }
+        for (m in load(c)) if (m.time > (times[m.chat] ?: 0L)) times[m.chat] = m.time
+        for (m in mediaLog(c)) if (m.time > (times[m.chat] ?: 0L)) times[m.chat] = m.time
+        for (m in Media.all(c)) {
+            val ch = m.chat ?: continue
+            if (m.time > (times[ch] ?: 0L)) times[ch] = m.time
+        }
+        return times.entries.sortedByDescending { it.value }.map { it.key }
+    }
 
     /** تقسيم الرسالة الطويلة لقطع عشان تنعرض وتتمرر كاملة */
     fun chunks(text: String, size: Int = 250): List<String> {
