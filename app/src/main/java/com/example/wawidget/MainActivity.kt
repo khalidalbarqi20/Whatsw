@@ -1,0 +1,276 @@
+package com.example.wawidget
+
+import android.Manifest
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.text.util.Linkify
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private lateinit var status: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var mediaStatus: TextView
+    private lateinit var mediaBtn: Button
+    private lateinit var list: TextView
+
+    private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
+
+    private fun label(t: String) = TextView(this).apply {
+        text = t; textSize = 16f; setPadding(0, dp(16), 0, dp(4))
+    }
+
+    private fun btn(t: String, onClick: () -> Unit) = Button(this).apply {
+        text = t; setOnClickListener { onClick() }
+    }
+
+    private fun weightBtn(t: String, onClick: () -> Unit) = btn(t, onClick).apply {
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    private fun slider(lbl: TextView, fmt: (Int) -> String, max: Int, init: Int, done: (Int) -> Unit) =
+        SeekBar(this).apply {
+            this.max = max
+            progress = init
+            lbl.text = fmt(init)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { lbl.text = fmt(p) }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { done(sb.progress) }
+            })
+        }
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        val ctx = this
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        status = TextView(this).apply { textSize = 16f }
+
+        root.addView(status)
+        root.addView(btn("فتح إعدادات الوصول للإشعارات") {
+            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+        })
+        root.addView(btn("إضافة الويدجت للشاشة الرئيسية") {
+            val m = AppWidgetManager.getInstance(ctx)
+            if (m.isRequestPinAppWidgetSupported) {
+                m.requestPinAppWidget(ComponentName(ctx, UnreadWidget::class.java), null, null)
+            } else {
+                Toast.makeText(ctx, "اللانشر ما يدعم التثبيت المباشر، أضفها من قائمة الويدجت", Toast.LENGTH_LONG).show()
+            }
+        })
+
+        // ---- طريقة العرض ----
+        root.addView(label("طريقة العرض"))
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(weightBtn("قائمة") {
+                Player.stop(); Cfg.setMode(ctx, 0); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
+            })
+            addView(weightBtn("أعمدة") {
+                Player.stop(); Cfg.setMode(ctx, 1); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
+            })
+            addView(weightBtn("وسائط") {
+                Player.stop(); Cfg.setMode(ctx, 2); Cfg.setPage(ctx, 0); Cfg.clearDetail(ctx); Cfg.setViewMedia(ctx, -1L); UnreadWidget.refresh(ctx)
+            })
+        })
+        root.addView(label("حجم الخط (تصغيره يزيد الأعمدة، تكبيره يقللها)"))
+        val fontLbl = TextView(this).apply { textSize = 14f }
+        val lastLevel = Cfg.FONT_SP.size - 1
+        fun fontText(l: Int) = "الخط: ${Cfg.FONT_SP[l]}   |   الأعمدة: ${Cfg.FONT_COLS[l]}"
+        val fontBar = slider(fontLbl, ::fontText, lastLevel, lastLevel - Cfg.fontLevel(this)) {
+            Cfg.setFontLevel(ctx, lastLevel - it); Cfg.setPage(ctx, 0); UnreadWidget.refresh(ctx)
+        }
+        fun step(d: Int) {
+            val np = (fontBar.progress + d).coerceIn(0, lastLevel)
+            fontBar.progress = np
+            Cfg.setFontLevel(ctx, lastLevel - np); Cfg.setPage(ctx, 0); UnreadWidget.refresh(ctx)
+        }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(weightBtn("تكبير الخط  A+") { step(-1) })
+            addView(weightBtn("تصغير الخط  A-") { step(1) })
+        })
+        root.addView(fontLbl)
+        root.addView(fontBar)
+
+        // ---- المظهر ----
+        root.addView(label("لون الويدجت"))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        Cfg.presets.forEachIndexed { i, p ->
+            row.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(p.bg); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.GRAY)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                setOnClickListener {
+                    Cfg.setPreset(ctx, i); UnreadWidget.refresh(ctx)
+                    Toast.makeText(ctx, p.name, Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        root.addView(row)
+
+        val transpLbl = TextView(this).apply { textSize = 14f; setPadding(0, dp(12), 0, 0) }
+        root.addView(transpLbl)
+        root.addView(slider(transpLbl, { "الشفافية: $it%" }, 100, Cfg.transparency(this)) {
+            Cfg.setTransparency(ctx, it); UnreadWidget.refresh(ctx)
+        })
+
+        val spLbl = TextView(this).apply { textSize = 14f; setPadding(0, dp(12), 0, 0) }
+        root.addView(spLbl)
+        root.addView(slider(spLbl, { "المسافة بين الرسائل: $it" }, 32, Cfg.spacing(this)) {
+            Cfg.setSpacing(ctx, it); UnreadWidget.refresh(ctx)
+        })
+
+        // ---- حفظ الصور والفيديو ----
+        root.addView(label("حفظ الصور والفيديو والصوتيات وعرضها في الويدجت (حتى لو انحذفت)"))
+        mediaBtn = btn("") { toggleMedia() }
+        mediaStatus = TextView(this).apply { textSize = 14f }
+        root.addView(mediaBtn)
+        root.addView(mediaStatus)
+
+        // ---- أدوات ----
+        root.addView(label("أدوات"))
+        root.addView(btn("استيراد آخر الوسائط من واتساب الآن") {
+            Thread {
+                val r = MediaSaver.importRecent(ctx)
+                runOnUiThread {
+                    Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }.start()
+        })
+        root.addView(btn("عرض الوسائط المحفوظة (صور / فيديو / صوت)") {
+            startActivity(Intent(ctx, MediaActivity::class.java))
+        })
+        root.addView(btn("تحديث القائمة") { render() })
+        root.addView(btn("مسح الرسائل المحذوفة") {
+            Store.clearDeleted(ctx); render()
+        })
+        root.addView(btn("مسح الوسائط المحفوظة في الويدجت") {
+            Player.stop(); Cfg.setViewMedia(ctx, -1L); Media.clear(ctx); render()
+            Toast.makeText(ctx, "تم مسح الوسائط من الويدجت (نسخ المعرض ما انمسحت)", Toast.LENGTH_LONG).show()
+        })
+        root.addView(btn("تحديث التطبيق") { updateApp() })
+        updateStatus = TextView(this).apply { textSize = 14f }
+        root.addView(updateStatus)
+
+        list = TextView(this).apply { textSize = 14f; setPadding(0, dp(16), 0, 0) }
+        root.addView(list)
+
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            NotificationListenerService.requestRebind(ComponentName(this, NotifService::class.java))
+        } catch (e: Exception) {}
+        render()
+    }
+
+    // ---- الوسائط ----
+    private fun toggleMedia() {
+        if (Cfg.mediaEnabled(this)) {
+            Cfg.setMediaEnabled(this, false); render(); return
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "الميزة تحتاج أندرويد ١٠ أو أحدث", Toast.LENGTH_LONG).show(); return
+        }
+        if (MediaSaver.hasPermission(this)) enableMedia()
+        else {
+            val perms = if (Build.VERSION.SDK_INT >= 33)
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+            else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            requestPermissions(perms, 7)
+        }
+    }
+
+    private fun enableMedia() {
+        Thread {
+            MediaSaver.baseline(this)
+            Cfg.setMediaEnabled(this, true)
+            runOnUiThread { render() }
+        }.start()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 7) {
+            if (MediaSaver.hasPermission(this)) enableMedia()
+            else Toast.makeText(this, "لازم تسمح بالوصول لكل الصور والفيديو", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ---- التحديث ----
+    @Suppress("DEPRECATION")
+    private fun currentBuild(): Int = packageManager.getPackageInfo(packageName, 0).versionCode
+
+    private fun ui(msg: String) = runOnUiThread { updateStatus.text = msg }
+
+    private fun updateApp() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "فعّل «السماح بالتثبيت» لهذا التطبيق ثم ارجع واضغط مرة ثانية", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        ui("جاري الفحص...")
+        Thread {
+            try {
+                val cur = currentBuild()
+                val r = Updater.latest()
+                if (r == null || r.first <= cur) {
+                    ui("أنت على آخر نسخة (build $cur)")
+                    return@Thread
+                }
+                ui("جاري تنزيل build ${r.first}...")
+                Updater.install(this, r.second)
+                ui("تم التنزيل، أكّد التثبيت من النافذة اللي بتظهر")
+            } catch (e: Exception) {
+                ui("فشل التحديث: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun render() {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+            ?.contains(packageName) == true
+        val seen = Store.lastSeen(this)
+        status.text = (if (enabled) "الوصول للإشعارات: مفعّل ✅" else "الوصول للإشعارات: غير مفعّل ❌") +
+            "\nالنسخة: build ${currentBuild()}" +
+            "\nآخر إشعار واتساب وصل: " + (if (seen == 0L) "ولا واحد بعد" else Store.fmtFull(seen))
+
+        val on = Cfg.mediaEnabled(this)
+        mediaBtn.text = if (on) "إيقاف حفظ الصور والفيديو" else "تفعيل حفظ الصور والفيديو"
+        mediaStatus.text = (if (on) "الحفظ: مفعّل ✅" else "الحفظ: مغلق") +
+            " — تم حفظ ${Cfg.saved(this)} ملف (في الويدجت، ونسخة في «WhatsApp Saved» بالمعرض). الوسائط المحفوظة: ${Media.all(this).size}" +
+            "\n" + (Cfg.diag(this).ifEmpty { "ما صار فحص بعد" })
+
+        val items = Store.messages(this)
+        list.text = if (items.isEmpty()) "لا توجد رسائل"
+        else items.joinToString("\n\n") {
+            (if (it.deleted) "🚫 [محذوفة] " else "") + "${it.chat} — ${Store.fmtFull(it.time)}\n${it.text}"
+        }
+        Linkify.addLinks(list, Linkify.WEB_URLS)
+        UnreadWidget.refresh(this)
+    }
+}
