@@ -7,7 +7,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Msg(val chat: String, val text: String, val time: Long, val deleted: Boolean = false, val read: Boolean = false)
+data class Msg(val chat: String, val text: String, val time: Long, val deleted: Boolean = false, val read: Boolean = false,
+    val mine: Boolean = false, val grp: Boolean = false
+)
 data class ChatSummary(val chat: String, val count: Int, val msgs: List<Msg>, val time: Long)
 
 object Store {
@@ -35,7 +37,7 @@ object Store {
             val keep = Cfg.keepMs(c)
             val win = if (d) maxOf(keep, DELETED_WINDOW_MS) else keep
             val cutoff = if (win == Long.MAX_VALUE) Long.MIN_VALUE else now - win
-            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t, d, o.optBoolean("r", false)))
+            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t, d, o.optBoolean("r", false), o.optBoolean("mn", false), o.optBoolean("g", false)))
         }
         return out
     }
@@ -43,7 +45,7 @@ object Store {
     private fun saveLocked(c: Context, list: List<Msg>) {
         val arr = JSONArray()
         for (m in list.sortedByDescending { it.time }.take(MSG_CAP)) arr.put(
-            JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time).put("d", m.deleted).put("r", m.read)
+            JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time).put("d", m.deleted).put("r", m.read).put("mn", m.mine).put("g", m.grp)
         )
         prefs(c).edit().putString("items", arr.toString()).apply()
     }
@@ -129,6 +131,12 @@ object Store {
     /** يمسح الرسائل المقروءة من الودجت (المحذوفة تبقى، ولها زر مسح خاص) */
     fun clearRead(c: Context) {
         synchronized(lock) { saveLocked(c, loadLocked(c).filter { !it.read || it.deleted }) }
+        UnreadWidget.refresh(c)
+    }
+
+    /** يمسح كل رسائل الودجت (حتى المحذوفة) */
+    fun clearAll(c: Context) {
+        synchronized(lock) { saveLocked(c, emptyList()) }
         UnreadWidget.refresh(c)
     }
 

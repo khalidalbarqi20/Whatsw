@@ -40,6 +40,17 @@ class UnreadWidget : AppWidgetProvider() {
                 Cfg.clearDetail(c); Cfg.setViewMedia(c, -1L); refresh(c)
             }
             ACT_CLRREAD -> Store.clearRead(c)
+            ACT_CLRALL -> {
+                val now = System.currentTimeMillis()
+                if (now - Cfg.clrPending(c) < 6000L) {
+                    Cfg.setClrPending(c, 0L)
+                    Store.clearAll(c)
+                } else {
+                    Cfg.setClrPending(c, now)
+                    refresh(c)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ refresh(c) }, 6200L)
+                }
+            }
             ACT_PREV -> { Cfg.setPage(c, (Cfg.page(c) - 1).coerceAtLeast(0)); refresh(c) }
             ACT_NEXT -> { Cfg.setPage(c, Cfg.page(c) + 1); refresh(c) }
             ACT_OPEN -> {
@@ -62,6 +73,7 @@ class UnreadWidget : AppWidgetProvider() {
         const val ACT_MODE = "com.example.wawidget.MODE"
         const val ACT_SETMODE = "com.example.wawidget.SETMODE"
         const val ACT_CLRREAD = "com.example.wawidget.CLRREAD"
+        const val ACT_CLRALL = "com.example.wawidget.CLRALL"
         const val ACT_PREV = "com.example.wawidget.PREV"
         const val ACT_NEXT = "com.example.wawidget.NEXT"
         const val ACT_OPEN = "com.example.wawidget.OPEN"
@@ -221,7 +233,7 @@ class UnreadWidget : AppWidgetProvider() {
 
             // نخفي كل شي ثم نظهر المطلوب
             for (v in intArrayOf(R.id.list, R.id.panel_cols, R.id.panel_detail, R.id.panel_media, R.id.panel_viewer,
-                R.id.empty, R.id.btn_prev, R.id.page_lbl, R.id.btn_next, R.id.bar)) {
+                R.id.empty, R.id.btn_prev, R.id.page_lbl, R.id.btn_next, R.id.bar, R.id.bar2)) {
                 rv.setViewVisibility(v, View.GONE)
             }
 
@@ -247,6 +259,7 @@ class UnreadWidget : AppWidgetProvider() {
 
             // زر تبديل الوضع: قائمة ← أعمدة ← وسائط
             rv.setViewVisibility(R.id.bar, View.VISIBLE)
+            rv.setViewVisibility(R.id.bar2, View.VISIBLE)
             val modeBtns = intArrayOf(R.id.btn_m0, R.id.btn_m1, R.id.btn_m2)
             val modeNames = arrayOf("قائمة", "أعمدة", "وسائط")
             val dimC = (th.sub and 0x00FFFFFF) or 0x99000000.toInt()
@@ -264,6 +277,10 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.btn_clr, "🧹 مسح المقروء")
             rv.setTextColor(R.id.btn_clr, th.accent)
             rv.setOnClickPendingIntent(R.id.btn_clr, act(c, ACT_CLRREAD, 24))
+            val pending = System.currentTimeMillis() - Cfg.clrPending(c) < 6000L
+            rv.setTextViewText(R.id.btn_clrall, if (pending) "⚠️ اضغط للتأكيد" else "🗑 حذف كل الإشعارات")
+            rv.setTextColor(R.id.btn_clrall, if (pending) Color.parseColor("#E53935") else th.accent)
+            rv.setOnClickPendingIntent(R.id.btn_clrall, act(c, ACT_CLRALL, 25))
 
             if (mode == 2) {
                 // ---- معرض الوسائط المحفوظة ----
@@ -346,6 +363,7 @@ class UnreadWidget : AppWidgetProvider() {
                         rv.setTextViewTextSize(names[k], TypedValue.COMPLEX_UNIT_SP, sp)
                         rv.setTextColor(names[k], th.fg)
                         rv.setRemoteAdapter(lists[k], adapter(c, "col", k))
+                        rv.setScrollPosition(lists[k], (p.msgs.size - 1).coerceAtLeast(0))
                         rv.setPendingIntentTemplate(lists[k], openTemplate(c))
                     }
                 }
@@ -388,7 +406,12 @@ class Factory(private val c: Context, private val kind: String, private val idx:
 
     private fun msgRow(it: Msg): Row {
         val mi = Media.forMessage(mediaList, it).firstOrNull()
-        return Row(it.chat, it.time, it.text, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null, it.read)
+        val disp = when {
+            it.mine -> "أنا: " + it.text
+            kind == "col" && !it.grp && !it.deleted -> "المرسل: " + it.text
+            else -> it.text
+        }
+        return Row(it.chat, it.time, disp, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null, it.read)
     }
 
     private fun load(): List<Row> = when (kind) {
@@ -399,7 +422,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             val pages = maxOf(1, (persons.size + cols - 1) / cols)
             val page = Cfg.page(c).coerceIn(0, pages - 1)
             val p = persons.getOrNull(page * cols + idx)
-            p?.msgs?.reversed()?.map { msgRow(it) } ?: emptyList()
+            p?.msgs?.map { msgRow(it) } ?: emptyList()
         }
         "detail" -> {
             val d = Cfg.detail(c)

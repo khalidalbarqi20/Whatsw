@@ -133,7 +133,18 @@ class NotifService : NotificationListenerService() {
         var imgTime = 0L
 
         val arr = e.getParcelableArray(Notification.EXTRA_MESSAGES)
+        var lastMine = 0L
         if (arr != null) {
+            // هل رسائل الآخرين تحمل اسم مرسل؟ لو إي، فالرسالة بدون مرسل هي رسالتي (رديت من الإشعار)
+            var anySender = false
+            for (p in arr) {
+                val b = p as? Bundle ?: continue
+                val s0 = b.getCharSequence("sender")?.toString()
+                val n0 = (b.get("sender_person") as? Bundle)?.getCharSequence("name")?.toString()
+                if (!s0.isNullOrBlank() || !n0.isNullOrBlank()) anySender = true
+            }
+            val selfName = e.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
+            val selfNames = setOfNotNull(selfName, "You", "أنت", "Me", "أنا")
             for (p in arr) {
                 val b = p as? Bundle ?: continue
                 val t = b.getCharSequence("text")?.toString() ?: continue
@@ -142,8 +153,12 @@ class NotifService : NotificationListenerService() {
                     deletedTimes.add(time)
                 } else {
                     val sender = b.getCharSequence("sender")?.toString()
-                    val body = if (isGroup && !sender.isNullOrBlank()) "$sender: $t" else t
-                    normal.add(Msg(chat, body, time))
+                    val pName = (b.get("sender_person") as? Bundle)?.getCharSequence("name")?.toString()
+                    val who = if (!sender.isNullOrBlank()) sender else pName
+                    val mine = (who != null && who in selfNames) || (who.isNullOrBlank() && anySender)
+                    val body = if (isGroup && !mine && !sender.isNullOrBlank()) "$sender: $t" else t
+                    if (mine && time > lastMine) lastMine = time
+                    normal.add(Msg(chat, body, time, false, mine, mine, isGroup))
                     // بعض الإشعارات تحمل رابط الصورة نفسها
                     val type = b.getString("type")
                     val u = b.get("uri") as? Uri
@@ -162,6 +177,8 @@ class NotifService : NotificationListenerService() {
 
         Store.noteChat(this, chat, normal.maxOfOrNull { it.time } ?: sbn.postTime)
         Store.add(this, normal)
+        // رديت على المحادثة = قريتها: كل اللي قبل ردي يصير مقروء
+        if (lastMine > 0) Store.markRead(this, chat, lastMine)
         if (normal.isNotEmpty()) {
             // تحديث ثاني بعد لحظة، ضمان إن الويدجت يلحق التغيير
             handler.postDelayed({ try { UnreadWidget.refresh(applicationContext) } catch (e: Throwable) {} }, 1200)

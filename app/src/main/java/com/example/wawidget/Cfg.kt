@@ -80,6 +80,10 @@ object Cfg {
         Color.parseColor("#99888888"), Color.parseColor("#FF25D366"), Color.parseColor("#FFFFFFFF"),
         Color.parseColor("#FFFFC107"), Color.parseColor("#FFE53935"), Color.parseColor("#FF2196F3")
     )
+    // تأكيد زر «مسح الكل» بضغطتين (وقت أول ضغطة)
+    fun clrPending(c: Context) = prefs(c).getLong("clr_pending", 0L)
+    fun setClrPending(c: Context, t: Long) = prefs(c).edit().putLong("clr_pending", t).apply()
+
     // المسافة بين الأعمدة (dp) عشان ما تتداخل النصوص
     fun colGap(c: Context) = prefs(c).getInt("col_gap", 3).coerceIn(0, 16)
     fun setColGap(c: Context, v: Int) = prefs(c).edit().putInt("col_gap", v).apply()
