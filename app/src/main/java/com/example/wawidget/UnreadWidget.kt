@@ -34,6 +34,12 @@ class UnreadWidget : AppWidgetProvider() {
                 Cfg.setMode(c, (Cfg.mode(c) + 1) % 3); Cfg.setPage(c, 0); Cfg.clearDetail(c)
                 Cfg.setViewMedia(c, -1L); refresh(c)
             }
+            ACT_SETMODE -> {
+                Player.stop()
+                Cfg.setMode(c, i.getIntExtra("mode", 0).coerceIn(0, 2)); Cfg.setPage(c, 0)
+                Cfg.clearDetail(c); Cfg.setViewMedia(c, -1L); refresh(c)
+            }
+            ACT_CLRREAD -> Store.clearRead(c)
             ACT_PREV -> { Cfg.setPage(c, (Cfg.page(c) - 1).coerceAtLeast(0)); refresh(c) }
             ACT_NEXT -> { Cfg.setPage(c, Cfg.page(c) + 1); refresh(c) }
             ACT_OPEN -> {
@@ -54,6 +60,8 @@ class UnreadWidget : AppWidgetProvider() {
 
     companion object {
         const val ACT_MODE = "com.example.wawidget.MODE"
+        const val ACT_SETMODE = "com.example.wawidget.SETMODE"
+        const val ACT_CLRREAD = "com.example.wawidget.CLRREAD"
         const val ACT_PREV = "com.example.wawidget.PREV"
         const val ACT_NEXT = "com.example.wawidget.NEXT"
         const val ACT_OPEN = "com.example.wawidget.OPEN"
@@ -213,7 +221,7 @@ class UnreadWidget : AppWidgetProvider() {
 
             // نخفي كل شي ثم نظهر المطلوب
             for (v in intArrayOf(R.id.list, R.id.panel_cols, R.id.panel_detail, R.id.panel_media, R.id.panel_viewer,
-                R.id.empty, R.id.btn_prev, R.id.page_lbl, R.id.btn_next, R.id.btn_mode)) {
+                R.id.empty, R.id.btn_prev, R.id.page_lbl, R.id.btn_next, R.id.bar)) {
                 rv.setViewVisibility(v, View.GONE)
             }
 
@@ -238,10 +246,24 @@ class UnreadWidget : AppWidgetProvider() {
             }
 
             // زر تبديل الوضع: قائمة ← أعمدة ← وسائط
-            rv.setViewVisibility(R.id.btn_mode, View.VISIBLE)
-            rv.setTextViewText(R.id.btn_mode, when (mode) { 0 -> "أعمدة"; 1 -> "وسائط"; else -> "قائمة" })
-            rv.setTextColor(R.id.btn_mode, th.accent)
-            rv.setOnClickPendingIntent(R.id.btn_mode, act(c, ACT_MODE, 1))
+            rv.setViewVisibility(R.id.bar, View.VISIBLE)
+            val modeBtns = intArrayOf(R.id.btn_m0, R.id.btn_m1, R.id.btn_m2)
+            val modeNames = arrayOf("قائمة", "أعمدة", "وسائط")
+            val dimC = (th.sub and 0x00FFFFFF) or 0x99000000.toInt()
+            for (mi in 0..2) {
+                rv.setTextViewText(modeBtns[mi], (if (mode == mi) "● " else "") + modeNames[mi])
+                rv.setTextColor(modeBtns[mi], if (mode == mi) th.accent else dimC)
+                rv.setOnClickPendingIntent(
+                    modeBtns[mi],
+                    PendingIntent.getBroadcast(
+                        c, 20 + mi, Intent(c, UnreadWidget::class.java).setAction(ACT_SETMODE).putExtra("mode", mi),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                )
+            }
+            rv.setTextViewText(R.id.btn_clr, "🧹 مسح المقروء")
+            rv.setTextColor(R.id.btn_clr, th.accent)
+            rv.setOnClickPendingIntent(R.id.btn_clr, act(c, ACT_CLRREAD, 24))
 
             if (mode == 2) {
                 // ---- معرض الوسائط المحفوظة ----
@@ -295,6 +317,7 @@ class UnreadWidget : AppWidgetProvider() {
             val divs = IntArray(Cfg.MAX_COLS) { if (it == 0) 0 else rid(c, "d${it + 1}") }
             val divPx = (Cfg.divW(c) * c.resources.displayMetrics.density).toInt()
             val divColor = Cfg.divColor(c)
+            val gapPx = (Cfg.colGap(c) * c.resources.displayMetrics.density).toInt()
             val names = colIds(c, "name")
             val lists = colIds(c, "list")
             val sp = Cfg.fontSp(c).toFloat()
@@ -317,6 +340,7 @@ class UnreadWidget : AppWidgetProvider() {
                     else -> {
                         val p = persons[pi]
                         rv.setViewVisibility(boxes[k], View.VISIBLE)
+                        rv.setViewPadding(boxes[k], gapPx, 0, gapPx, 0)
                         val nm = if (cols >= 8) "${p.chat.take(nameChars)} ${p.count}" else "${p.chat.take(nameChars)} (${p.count})"
                         rv.setTextViewText(names[k], nm)
                         rv.setTextViewTextSize(names[k], TypedValue.COMPLEX_UNIT_SP, sp)

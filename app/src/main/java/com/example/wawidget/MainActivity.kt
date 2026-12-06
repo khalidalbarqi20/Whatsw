@@ -170,6 +170,11 @@ class MainActivity : Activity() {
         root.addView(slider(dwLbl, { if (it == 0) "سماكة الفاصل: بدون فاصل" else "سماكة الفاصل: $it" }, 8, Cfg.divW(this)) {
             Cfg.setDivW(ctx, it); UnreadWidget.refresh(ctx)
         })
+        val cgLbl = TextView(this).apply { textSize = 14f; setPadding(0, dp(12), 0, 0) }
+        root.addView(cgLbl)
+        root.addView(slider(cgLbl, { "المسافة بين الأعمدة: $it" }, 16, Cfg.colGap(this)) {
+            Cfg.setColGap(ctx, it); UnreadWidget.refresh(ctx)
+        })
         val dcBtn = Button(this)
         fun dcText() = "لون الفاصل: " + Cfg.DIV_NAMES[Cfg.divColorIdx(ctx)] + "  (اضغط للتغيير)"
         dcBtn.text = dcText()

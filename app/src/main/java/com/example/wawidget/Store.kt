@@ -126,6 +126,12 @@ object Store {
         UnreadWidget.refresh(c)
     }
 
+    /** يمسح الرسائل المقروءة من الودجت (المحذوفة تبقى، ولها زر مسح خاص) */
+    fun clearRead(c: Context) {
+        synchronized(lock) { saveLocked(c, loadLocked(c).filter { !it.read || it.deleted }) }
+        UnreadWidget.refresh(c)
+    }
+
     fun clearDeleted(c: Context) {
         synchronized(lock) { saveLocked(c, loadLocked(c).filter { !it.deleted }) }
         UnreadWidget.refresh(c)

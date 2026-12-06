@@ -80,6 +80,9 @@ object Cfg {
         Color.parseColor("#99888888"), Color.parseColor("#FF25D366"), Color.parseColor("#FFFFFFFF"),
         Color.parseColor("#FFFFC107"), Color.parseColor("#FFE53935"), Color.parseColor("#FF2196F3")
     )
+    // المسافة بين الأعمدة (dp) عشان ما تتداخل النصوص
+    fun colGap(c: Context) = prefs(c).getInt("col_gap", 3).coerceIn(0, 16)
+    fun setColGap(c: Context, v: Int) = prefs(c).edit().putInt("col_gap", v).apply()
     fun divW(c: Context) = prefs(c).getInt("div_w", 1).coerceIn(0, 8)
     fun setDivW(c: Context, v: Int) = prefs(c).edit().putInt("div_w", v).apply()
     fun divColorIdx(c: Context) = prefs(c).getInt("div_c", 0).coerceIn(0, DIV_COLORS.size - 1)

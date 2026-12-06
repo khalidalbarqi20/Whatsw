@@ -61,12 +61,52 @@
                 android:textColor="#25D366"
                 android:textSize="18sp"
                 android:visibility="gone" />
+        </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingBottom="4dp"
+            android:visibility="gone">
             <TextView
-                android:id="@+id/btn_mode"
-                android:layout_width="wrap_content"
+                android:id="@+id/btn_m0"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:padding="8dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:padding="6dp"
+                android:textColor="#25D366"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btn_m1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:padding="6dp"
+                android:textColor="#25D366"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btn_m2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:padding="6dp"
+                android:textColor="#25D366"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btn_clr"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.5"
+                android:gravity="center"
+                android:padding="6dp"
                 android:textColor="#25D366"
                 android:textSize="13sp"
                 android:textStyle="bold" />
