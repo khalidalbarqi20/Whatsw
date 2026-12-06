@@ -54,6 +54,11 @@ class NotifService : NotificationListenerService() {
         Cfg.setNDiag(this, "الخدمة اتصلت ${hhmm()}")
         // نلتقط الإشعارات الظاهرة حالياً (اللي وصلت وإحنا غير متصلين)
         later(2) { syncActive() }
+        // ونعيد القراءة كل دقيقة، عشان أي محادثة غير مقروءة تظهر حتى لو فاتنا إشعارها
+        try {
+            exec.scheduleWithFixedDelay(Runnable { try { syncActive() } catch (e: Throwable) {} }, 60, 60, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+        }
     }
 
     /** يقرأ إشعارات واتساب الظاهرة الآن في الشاشة ويضيفها */
@@ -232,6 +237,7 @@ class NotifService : NotificationListenerService() {
             false
         }
         if (stillActive) return
-        Store.clearChat(applicationContext, chat, removedAt)
+        if (Cfg.clearOnRead(applicationContext)) Store.clearChat(applicationContext, chat, removedAt)
+        else Store.markRead(applicationContext, chat, removedAt)
     }
 }

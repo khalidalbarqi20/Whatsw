@@ -23,7 +23,8 @@ import java.io.FileNotFoundException
 /** kind: 0 صورة، 1 فيديو، 2 صوت */
 class MediaItem(
     val id: Long, val kind: Int, val file: String, val name: String, val mime: String,
-    val time: Long, val dur: Long, val chat: String?, val msgTime: Long, val pub: Boolean
+    val time: Long, val dur: Long, val chat: String?, val msgTime: Long, val pub: Boolean,
+    val del: Boolean = false
 )
 
 object Links {
@@ -57,7 +58,8 @@ object Media {
                 MediaItem(
                     o.getLong("id"), o.getInt("k"), f, o.getString("n"),
                     o.optString("mt", "application/octet-stream"), o.getLong("t"), o.optLong("d", 0L),
-                    if (o.has("c")) o.getString("c") else null, o.optLong("mtm", -1L), o.optBoolean("p", false)
+                    if (o.has("c")) o.getString("c") else null, o.optLong("mtm", -1L), o.optBoolean("p", false),
+                    o.optBoolean("x", false)
                 )
             )
         }
@@ -68,7 +70,7 @@ object Media {
         val arr = JSONArray()
         for (m in list) {
             val o = JSONObject().put("id", m.id).put("k", m.kind).put("f", m.file).put("n", m.name)
-                .put("mt", m.mime).put("t", m.time).put("d", m.dur).put("mtm", m.msgTime).put("p", m.pub)
+                .put("mt", m.mime).put("t", m.time).put("d", m.dur).put("mtm", m.msgTime).put("p", m.pub).put("x", m.del)
             if (m.chat != null) o.put("c", m.chat)
             arr.put(o)
         }
@@ -93,9 +95,26 @@ object Media {
     private fun setPub(c: Context, id: Long) {
         synchronized(lock) {
             save(c, allLocked(c).map {
-                if (it.id == id) MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, true) else it
+                if (it.id == id) MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, true, it.del) else it
             })
         }
+    }
+
+    /** الرسالة انحذفت عند الطرف الثاني: نعلّم وسائطها كمحذوفة (تبقى محفوظة عندنا) */
+    fun markDeleted(c: Context, chat: String, time: Long) {
+        var changed = false
+        synchronized(lock) {
+            val list = allLocked(c)
+            if (list.any { it.chat == chat && it.msgTime == time && !it.del }) {
+                save(c, list.map {
+                    if (it.chat == chat && it.msgTime == time)
+                        MediaItem(it.id, it.kind, it.file, it.name, it.mime, it.time, it.dur, it.chat, it.msgTime, it.pub, true)
+                    else it
+                })
+                changed = true
+            }
+        }
+        if (changed) UnreadWidget.refresh(c)
     }
 
     /** نشيل نسخ الإشعار المصغّرة لرسالة وصلت لها النسخة الأصلية */
@@ -229,6 +248,66 @@ object Media {
             try { cf.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) } } catch (e: Exception) {}
         }
         return bmp
+    }
+
+    // ---- بيانات الوسيط: الاسم، الحجم، تاريخ ومكان الالتقاط ----
+    class Meta(val full: String, val compact: String, val lat: Double?, val lon: Double?)
+
+    private fun fmtSize(b: Long): String = when {
+        b >= 1024L * 1024 -> "%.1f MB".format(b / 1048576.0)
+        b >= 1024 -> "%.0f KB".format(b / 1024.0)
+        else -> "$b B"
+    }
+
+    fun meta(c: Context, m: MediaItem): Meta {
+        val size = fmtSize(File(m.file).length())
+        var taken: String? = null
+        var lat: Double? = null
+        var lon: Double? = null
+        var dims = ""
+        try {
+            if (m.kind == 0) {
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(m.file, o)
+                if (o.outWidth > 0) dims = "${o.outWidth}×${o.outHeight}"
+                val ex = android.media.ExifInterface(m.file)
+                taken = ex.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: ex.getAttribute(android.media.ExifInterface.TAG_DATETIME)
+                val ll = FloatArray(2)
+                if (ex.getLatLong(ll)) { lat = ll[0].toDouble(); lon = ll[1].toDouble() }
+            } else {
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(m.file)
+                    taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
+                    val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                    val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                    if (w != null && h != null) dims = "${w}×${h}"
+                    val loc = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
+                    val mt = if (loc != null) Regex("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)").find(loc) else null
+                    if (mt != null) { lat = mt.groupValues[1].toDouble(); lon = mt.groupValues[2].toDouble() }
+                } finally {
+                    r.release()
+                }
+            }
+        } catch (e: Throwable) {
+        }
+        val takenTxt = taken?.let { if (m.kind == 0) it.replaceFirst(':', '-').replaceFirst(':', '-') else it }
+            ?: "غير متوفر (واتساب يحذفه غالباً)"
+        val locTxt = if (lat != null && lon != null) "%.5f, %.5f".format(lat, lon) else "غير متوفر (واتساب يحذف الموقع)"
+        val full = buildString {
+            append("الاسم: ").append(m.name).append('\n')
+            append("الحجم: ").append(size)
+            if (dims.isNotEmpty()) append("   الأبعاد: ").append(dims)
+            if (m.dur > 0) append("   المدة: ").append(fmtDur(m.dur))
+            append('\n').append("تاريخ الالتقاط: ").append(takenTxt)
+            append('\n').append("وصل: ").append(Store.fmtFull(m.time))
+            append('\n').append("الموقع: ").append(locTxt)
+        }
+        val compact = m.name + " • " + size + (if (dims.isNotEmpty()) " • $dims" else "") +
+            "\nالتقاط: " + (taken?.let { if (m.kind == 0) it.replaceFirst(':', '-').replaceFirst(':', '-') else it } ?: "—") +
+            "  الموقع: " + (if (lat != null && lon != null) "%.4f, %.4f".format(lat, lon) else "—")
+        return Meta(full, compact, lat, lon)
     }
 
     // ---- نسخة في المعرض ----

@@ -63,6 +63,29 @@ object Cfg {
     fun diag(c: Context): String = prefs(c).getString("mdiag", "") ?: ""
     fun setDiag(c: Context, t: String) = prefs(c).edit().putString("mdiag", t).apply()
 
+    // مدة احتفاظ الودجت بالرسائل: آخر خيار = بدون حد (حتى تمسحها بنفسك)
+    val KEEP_NAMES = arrayOf("١٢ ساعة", "يوم", "٣ أيام", "أسبوع", "بدون حد (حتى الإيقاف)")
+    val KEEP_MS = longArrayOf(12 * 3600_000L, 24 * 3600_000L, 72 * 3600_000L, 7 * 24 * 3600_000L, Long.MAX_VALUE)
+    fun keepLevel(c: Context) = prefs(c).getInt("keep", 4).coerceIn(0, KEEP_MS.size - 1)
+    fun setKeepLevel(c: Context, l: Int) = prefs(c).edit().putInt("keep", l).apply()
+    fun keepMs(c: Context) = KEEP_MS[keepLevel(c)]
+
+    // لما تنقرأ المحادثة: false = الرسائل تبقى (وتظهر باهتة)، true = تنحذف من الودجت
+    fun clearOnRead(c: Context) = prefs(c).getBoolean("clear_read", false)
+    fun setClearOnRead(c: Context, v: Boolean) = prefs(c).edit().putBoolean("clear_read", v).apply()
+
+    // فاصل الأعمدة: السماكة (dp) واللون
+    val DIV_NAMES = arrayOf("رمادي", "أخضر", "أبيض", "أصفر", "أحمر", "أزرق")
+    val DIV_COLORS = intArrayOf(
+        Color.parseColor("#99888888"), Color.parseColor("#FF25D366"), Color.parseColor("#FFFFFFFF"),
+        Color.parseColor("#FFFFC107"), Color.parseColor("#FFE53935"), Color.parseColor("#FF2196F3")
+    )
+    fun divW(c: Context) = prefs(c).getInt("div_w", 1).coerceIn(0, 8)
+    fun setDivW(c: Context, v: Int) = prefs(c).edit().putInt("div_w", v).apply()
+    fun divColorIdx(c: Context) = prefs(c).getInt("div_c", 0).coerceIn(0, DIV_COLORS.size - 1)
+    fun setDivColor(c: Context, i: Int) = prefs(c).edit().putInt("div_c", i).apply()
+    fun divColor(c: Context) = DIV_COLORS[divColorIdx(c)]
+
     // حفظ الوسائط
     fun mediaEnabled(c: Context) = prefs(c).getBoolean("media", false)
     fun setMediaEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("media", v).apply()

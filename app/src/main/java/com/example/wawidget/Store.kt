@@ -7,15 +7,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Msg(val chat: String, val text: String, val time: Long, val deleted: Boolean = false)
+data class Msg(val chat: String, val text: String, val time: Long, val deleted: Boolean = false, val read: Boolean = false)
 data class ChatSummary(val chat: String, val count: Int, val msgs: List<Msg>, val time: Long)
 
 object Store {
-    private const val WINDOW_MS = 12 * 60 * 60 * 1000L
     private const val DELETED_WINDOW_MS = 3 * 24 * 60 * 60 * 1000L
     private const val MLOG_MS = 30L * 24 * 60 * 60 * 1000L
     private const val MLOG_CAP = 600
     private const val CHATS_CAP = 300
+    private const val MSG_CAP = 3000
 
     // مهم: ما نستدعي الويدجت (refresh) أبداً وإحنا ماسكين قفل، عشان ما يصير deadlock مع قفل Media
     private val lock = Any()
@@ -32,16 +32,18 @@ object Store {
             val o = arr.optJSONObject(i) ?: continue
             val t = o.optLong("t", 0L)
             val d = o.optBoolean("d", false)
-            val cutoff = now - (if (d) DELETED_WINDOW_MS else WINDOW_MS)
-            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t, d))
+            val keep = Cfg.keepMs(c)
+            val win = if (d) maxOf(keep, DELETED_WINDOW_MS) else keep
+            val cutoff = if (win == Long.MAX_VALUE) Long.MIN_VALUE else now - win
+            if (t >= cutoff) out.add(Msg(o.optString("c"), o.optString("m"), t, d, o.optBoolean("r", false)))
         }
         return out
     }
 
     private fun saveLocked(c: Context, list: List<Msg>) {
         val arr = JSONArray()
-        for (m in list) arr.put(
-            JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time).put("d", m.deleted)
+        for (m in list.sortedByDescending { it.time }.take(MSG_CAP)) arr.put(
+            JSONObject().put("c", m.chat).put("m", m.text).put("t", m.time).put("d", m.deleted).put("r", m.read)
         )
         prefs(c).edit().putString("items", arr.toString()).apply()
     }
@@ -83,6 +85,7 @@ object Store {
             }
         }
         if (changed) UnreadWidget.refresh(c)
+        if (found) Media.markDeleted(c, chat, time)
         return found
     }
 
@@ -96,6 +99,21 @@ object Store {
                 saveLocked(c, list)
                 changed = true
             }
+        }
+        if (changed) UnreadWidget.refresh(c)
+        Media.markDeleted(c, chat, time)
+    }
+
+    /** المحادثة انقرأت: نعلّم رسائلها كمقروءة (تبقى في الودجت باهتة) */
+    fun markRead(c: Context, chat: String, upTo: Long = Long.MAX_VALUE) {
+        var changed = false
+        synchronized(lock) {
+            val list = loadLocked(c)
+            for (i in list.indices) {
+                val m = list[i]
+                if (m.chat == chat && !m.read && m.time <= upTo) { list[i] = m.copy(read = true); changed = true }
+            }
+            if (changed) saveLocked(c, list)
         }
         if (changed) UnreadWidget.refresh(c)
     }
@@ -116,7 +134,7 @@ object Store {
     fun summaries(c: Context): List<ChatSummary> =
         load(c).groupBy { it.chat }.map { (chat, msgs) ->
             val sorted = msgs.sortedBy { it.time }
-            ChatSummary(chat, sorted.size, sorted, sorted.last().time)
+            ChatSummary(chat, sorted.count { !it.read }, sorted, sorted.last().time)
         }.sortedByDescending { it.time }
 
     /** كل الرسائل، الأحدث أولاً */

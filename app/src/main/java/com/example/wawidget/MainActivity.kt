@@ -163,6 +163,41 @@ class MainActivity : Activity() {
             Cfg.setSpacing(ctx, it); UnreadWidget.refresh(ctx)
         })
 
+        // ---- فاصل الأعمدة ----
+        root.addView(label("فاصل الأعمدة"))
+        val dwLbl = TextView(this).apply { textSize = 14f }
+        root.addView(dwLbl)
+        root.addView(slider(dwLbl, { if (it == 0) "سماكة الفاصل: بدون فاصل" else "سماكة الفاصل: $it" }, 8, Cfg.divW(this)) {
+            Cfg.setDivW(ctx, it); UnreadWidget.refresh(ctx)
+        })
+        val dcBtn = Button(this)
+        fun dcText() = "لون الفاصل: " + Cfg.DIV_NAMES[Cfg.divColorIdx(ctx)] + "  (اضغط للتغيير)"
+        dcBtn.text = dcText()
+        dcBtn.setOnClickListener {
+            Cfg.setDivColor(ctx, (Cfg.divColorIdx(ctx) + 1) % Cfg.DIV_NAMES.size)
+            dcBtn.text = dcText(); UnreadWidget.refresh(ctx)
+        }
+        root.addView(dcBtn)
+
+        // ---- مدة الاحتفاظ بالرسائل ----
+        root.addView(label("مدة احتفاظ الودجت بالرسائل"))
+        val keepBtn = Button(this)
+        fun keepText() = "الاحتفاظ: " + Cfg.KEEP_NAMES[Cfg.keepLevel(ctx)] + "  (اضغط للتغيير)"
+        keepBtn.text = keepText()
+        keepBtn.setOnClickListener {
+            Cfg.setKeepLevel(ctx, (Cfg.keepLevel(ctx) + 1) % Cfg.KEEP_NAMES.size)
+            keepBtn.text = keepText(); UnreadWidget.refresh(ctx)
+        }
+        root.addView(keepBtn)
+        val crBtn = Button(this)
+        fun crText() = if (Cfg.clearOnRead(ctx)) "عند قراءة المحادثة: تُحذف رسائلها من الودجت" else "عند قراءة المحادثة: تبقى (وتظهر باهتة)"
+        crBtn.text = crText()
+        crBtn.setOnClickListener {
+            Cfg.setClearOnRead(ctx, !Cfg.clearOnRead(ctx))
+            crBtn.text = crText(); UnreadWidget.refresh(ctx)
+        }
+        root.addView(crBtn)
+
         // ---- حفظ الصور والفيديو ----
         root.addView(label("حفظ الصور والفيديو والصوتيات وعرضها في الويدجت (حتى لو انحذفت)"))
         mediaBtn = btn("") { toggleMedia() }

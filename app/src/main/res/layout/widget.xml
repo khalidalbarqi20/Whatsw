@@ -114,6 +114,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d2"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c2_box"
                 android:layout_width="0dp"
@@ -140,6 +145,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d3"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c3_box"
                 android:layout_width="0dp"
@@ -166,6 +176,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d4"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c4_box"
                 android:layout_width="0dp"
@@ -192,6 +207,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d5"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c5_box"
                 android:layout_width="0dp"
@@ -218,6 +238,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d6"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c6_box"
                 android:layout_width="0dp"
@@ -244,6 +269,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d7"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c7_box"
                 android:layout_width="0dp"
@@ -270,6 +300,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d8"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c8_box"
                 android:layout_width="0dp"
@@ -296,6 +331,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d9"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c9_box"
                 android:layout_width="0dp"
@@ -322,6 +362,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d10"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c10_box"
                 android:layout_width="0dp"
@@ -348,6 +393,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d11"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c11_box"
                 android:layout_width="0dp"
@@ -374,6 +424,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d12"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c12_box"
                 android:layout_width="0dp"
@@ -400,6 +455,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d13"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c13_box"
                 android:layout_width="0dp"
@@ -426,6 +486,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d14"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c14_box"
                 android:layout_width="0dp"
@@ -452,6 +517,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d15"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c15_box"
                 android:layout_width="0dp"
@@ -478,6 +548,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d16"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c16_box"
                 android:layout_width="0dp"
@@ -504,6 +579,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d17"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c17_box"
                 android:layout_width="0dp"
@@ -530,6 +610,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d18"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c18_box"
                 android:layout_width="0dp"
@@ -556,6 +641,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d19"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c19_box"
                 android:layout_width="0dp"
@@ -582,6 +672,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d20"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c20_box"
                 android:layout_width="0dp"
@@ -608,6 +703,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d21"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c21_box"
                 android:layout_width="0dp"
@@ -634,6 +734,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d22"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c22_box"
                 android:layout_width="0dp"
@@ -660,6 +765,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d23"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c23_box"
                 android:layout_width="0dp"
@@ -686,6 +796,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d24"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c24_box"
                 android:layout_width="0dp"
@@ -712,6 +827,11 @@
                     android:dividerHeight="1dp" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/d25"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/c25_box"
                 android:layout_width="0dp"
@@ -846,12 +966,17 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <ImageView
-                android:id="@+id/v_img"
+            <FrameLayout
+                android:id="@+id/v_frame"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:scaleType="fitCenter" />
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/v_img"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/v_info"

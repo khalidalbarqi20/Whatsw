@@ -175,7 +175,7 @@ object MediaSaver {
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: dflt
         val dur = if (ff.kind == 0) 0L else durOf(dst.path)
         val msg = link ?: Media.guess(c, ff.kind, t)
-        val item = MediaItem(key, ff.kind, dst.path, f.name, mime, t, dur, msg?.chat, msg?.time ?: -1L, false)
+        val item = MediaItem(key, ff.kind, dst.path, f.name, mime, t, dur, msg?.chat, msg?.time ?: -1L, false, msg?.deleted == true)
         Media.add(c, item)
         if (msg != null) Media.dropCaptures(c, msg.chat, msg.time)
         if (pub) Media.pubCopy(c, item)
@@ -369,7 +369,7 @@ object MediaSaver {
         }
         val t = if (r.added > 0) r.added else System.currentTimeMillis()
         val msg = link ?: Media.guess(c, s.kind, t)
-        val item = MediaItem(key, s.kind, dst.path, r.name, r.mime, t, r.dur, msg?.chat, msg?.time ?: -1L, false)
+        val item = MediaItem(key, s.kind, dst.path, r.name, r.mime, t, r.dur, msg?.chat, msg?.time ?: -1L, false, msg?.deleted == true)
         Media.add(c, item)
         if (msg != null) Media.dropCaptures(c, msg.chat, msg.time)
         if (pub) Media.pubCopy(c, item)

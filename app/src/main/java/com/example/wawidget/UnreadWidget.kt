@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.util.TypedValue
 import android.view.View
@@ -138,8 +139,17 @@ class UnreadWidget : AppWidgetProvider() {
                 1 -> "🎥 فيديو  " + Media.fmtDur(vm.dur)
                 else -> "🎵 صوت  " + Media.fmtDur(vm.dur)
             }
-            rv.setTextViewText(R.id.v_info, label)
-            rv.setTextColor(R.id.v_info, th.fg)
+            val red = Color.parseColor("#E53935")
+            val meta = try { Media.meta(c, vm).compact } catch (e: Throwable) { "" }
+            rv.setTextViewText(R.id.v_info, (if (vm.del) "🚫 محذوفة من الطرف الآخر\n" else "") + label + (if (meta.isNotEmpty()) "\n" + meta else ""))
+            rv.setTextViewTextSize(R.id.v_info, TypedValue.COMPLEX_UNIT_SP, 11f)
+            rv.setTextColor(R.id.v_info, if (vm.del) red else th.fg)
+            val fp = (3 * c.resources.displayMetrics.density).toInt()
+            if (vm.del) {
+                rv.setInt(R.id.v_frame, "setBackgroundColor", red)
+                rv.setViewPadding(R.id.v_frame, fp, fp, fp, fp)
+                rv.setInt(R.id.v_img, "setBackgroundColor", th.bg)
+            }
 
             val bmp = try { Media.thumb(c, vm, 640) } catch (e: Throwable) { null }
             if (bmp != null) {
@@ -147,7 +157,7 @@ class UnreadWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.v_img, View.VISIBLE)
             } else {
                 rv.setViewVisibility(R.id.v_img, View.GONE)
-                if (vm.kind != 2) rv.setTextViewText(R.id.v_info, label + "\n(تعذّر عرض المعاينة، اضغط «فتح»)")
+                if (vm.kind != 2) rv.setTextViewText(R.id.v_info, (if (vm.del) "🚫 محذوفة\n" else "") + label + "\n(تعذّر عرض المعاينة، اضغط «فتح»)")
             }
 
             for (b in intArrayOf(R.id.btn_vback, R.id.btn_vprev, R.id.btn_vnext, R.id.btn_play, R.id.btn_open, R.id.btn_dl)) {
@@ -180,7 +190,9 @@ class UnreadWidget : AppWidgetProvider() {
         fun build(c: Context): RemoteViews {
             val rv = RemoteViews(c.packageName, R.layout.widget)
             val th = Cfg.theme(c)
-            val n = Store.load(c).size
+            val allMsgs = Store.load(c)
+            val n = allMsgs.size
+            val unread = allMsgs.count { !it.read }
             val d = Cfg.detail(c)
             val dm = d?.let { Store.find(c, it.first, it.second) }
             if (d != null && dm == null) Cfg.clearDetail(c)
@@ -192,7 +204,7 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setInt(R.id.bgimg, "setColorFilter", th.bg)
             rv.setInt(R.id.bgimg, "setImageAlpha", Cfg.alpha255(c))
 
-            rv.setTextViewText(R.id.title, "غير المقروءة ($n)")
+            rv.setTextViewText(R.id.title, "غير المقروءة ($unread)")
             rv.setTextColor(R.id.title, th.accent)
             rv.setOnClickPendingIntent(
                 R.id.title,
@@ -280,12 +292,25 @@ class UnreadWidget : AppWidgetProvider() {
             rv.setOnClickPendingIntent(R.id.btn_next, act(c, ACT_NEXT, 3))
 
             val boxes = colIds(c, "box")
+            val divs = IntArray(Cfg.MAX_COLS) { if (it == 0) 0 else rid(c, "d${it + 1}") }
+            val divPx = (Cfg.divW(c) * c.resources.displayMetrics.density).toInt()
+            val divColor = Cfg.divColor(c)
             val names = colIds(c, "name")
             val lists = colIds(c, "list")
             val sp = Cfg.fontSp(c).toFloat()
             val nameChars = when { cols >= 16 -> 3; cols >= 8 -> 7; else -> 14 }
             for (k in 0 until Cfg.MAX_COLS) {
                 val pi = page * cols + k
+                if (k >= 1) {
+                    val dv = divs[k]
+                    if (divPx > 0 && k < cols) {
+                        rv.setViewPadding(dv, divPx, 0, 0, 0)
+                        rv.setInt(dv, "setBackgroundColor", divColor)
+                        rv.setViewVisibility(dv, if (pi < persons.size) View.VISIBLE else View.INVISIBLE)
+                    } else {
+                        rv.setViewVisibility(dv, View.GONE)
+                    }
+                }
                 when {
                     k >= cols -> rv.setViewVisibility(boxes[k], View.GONE)
                     pi >= persons.size -> rv.setViewVisibility(boxes[k], View.INVISIBLE)
@@ -326,7 +351,8 @@ class WidgetService : RemoteViewsService() {
 /** type: 0 رسالة/مقطع نص، 1 رابط، 2 وسيط */
 class Row(
     val chat: String, val time: Long, val text: String, val deleted: Boolean,
-    val type: Int = 0, val m: MediaItem? = null, val url: String = "", val hm: Boolean = false
+    val type: Int = 0, val m: MediaItem? = null, val url: String = "", val hm: Boolean = false,
+    val read: Boolean = false
 )
 
 class Factory(private val c: Context, private val kind: String, private val idx: Int) :
@@ -338,7 +364,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
 
     private fun msgRow(it: Msg): Row {
         val mi = Media.forMessage(mediaList, it).firstOrNull()
-        return Row(it.chat, it.time, it.text, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null)
+        return Row(it.chat, it.time, it.text, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null, it.read)
     }
 
     private fun load(): List<Row> = when (kind) {
@@ -397,6 +423,14 @@ class Factory(private val c: Context, private val kind: String, private val idx:
             }
             rv.setTextViewText(R.id.m_badge, when (m.kind) { 1 -> "▶"; 2 -> "🎵"; else -> "" })
             rv.setTextViewText(R.id.m_cap, (m.chat ?: "").take(10) + (if (m.kind > 0) " " + Media.fmtDur(m.dur) else ""))
+            if (m.del) {
+                val red = Color.parseColor("#E53935")
+                val gp = (2 * c.resources.displayMetrics.density).toInt()
+                rv.setInt(R.id.g_root, "setBackgroundColor", red)
+                rv.setViewPadding(R.id.g_root, gp, gp, gp, gp)
+                rv.setTextViewText(R.id.m_cap, "🚫 محذوفة")
+                rv.setInt(R.id.m_cap, "setBackgroundColor", Color.parseColor("#E6E53935"))
+            }
             rv.setOnClickFillInIntent(R.id.g_root, Intent().putExtra("act", "view").putExtra("mid", m.id))
             return rv
         }
@@ -426,7 +460,7 @@ class Factory(private val c: Context, private val kind: String, private val idx:
                     1 -> "🎥 فيديو  " + Media.fmtDur(m.dur) + " — اضغط للعرض"
                     else -> "🎵 صوت  " + Media.fmtDur(m.dur) + " — اضغط للتشغيل"
                 }
-                rv.setTextViewText(R.id.m_lbl, lbl)
+                rv.setTextViewText(R.id.m_lbl, (if (m.del) "🚫 محذوفة — " else "") + lbl)
                 rv.setTextViewTextSize(R.id.m_lbl, TypedValue.COMPLEX_UNIT_SP, dsz)
                 rv.setTextColor(R.id.m_lbl, th.fg)
                 rv.setOnClickFillInIntent(R.id.mrow_root, Intent().putExtra("act", "view").putExtra("mid", m.id))
@@ -457,9 +491,10 @@ class Factory(private val c: Context, private val kind: String, private val idx:
         rv.setViewVisibility(R.id.chat, if (col) View.GONE else View.VISIBLE)
         rv.setTextViewText(R.id.time, (if (r.hm) "📎 " else "") + (if (col) Store.fmt(r.time) else Store.fmtFull(r.time)))
         rv.setTextViewText(R.id.last, shown)
-        rv.setTextColor(R.id.chat, th.fg)
-        rv.setTextColor(R.id.time, th.accent)
-        rv.setTextColor(R.id.last, th.sub)
+        val dim = (th.sub and 0x00FFFFFF) or 0x80000000.toInt()
+        rv.setTextColor(R.id.chat, if (r.read) dim else th.fg)
+        rv.setTextColor(R.id.time, if (r.read) dim else th.accent)
+        rv.setTextColor(R.id.last, if (r.read) dim else th.sub)
         rv.setViewVisibility(R.id.flag, if (r.deleted) View.VISIBLE else View.GONE)
 
         // رابط داخل الرسالة: سطر قابل للنقر يفتح الرابط مباشرة

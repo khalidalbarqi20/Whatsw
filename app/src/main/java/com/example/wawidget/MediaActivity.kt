@@ -1,7 +1,9 @@
 package com.example.wawidget
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
@@ -131,8 +133,10 @@ class MediaActivity : Activity() {
             val cap = cell.getChildAt(2) as TextView
             img.setImageBitmap(null)
             img.tag = m.id
+            if (m.del) { cell.setBackgroundColor(Color.parseColor("#E53935")); cell.setPadding(dp(2), dp(2), dp(2), dp(2)) }
+            else { cell.setBackgroundColor(Color.parseColor("#33808080")); cell.setPadding(0, 0, 0, 0) }
             badge.text = when (m.kind) { 1 -> "▶"; 2 -> "🎵"; else -> "" }
-            cap.text = (m.chat ?: "").take(14) + (if (m.kind > 0) " " + Media.fmtDur(m.dur) else "")
+            cap.text = if (m.del) "🚫 محذوفة" else (m.chat ?: "").take(14) + (if (m.kind > 0) " " + Media.fmtDur(m.dur) else "")
             if (m.kind != 2) {
                 Thread {
                     val b = Media.thumb(this@MediaActivity, m, 200)
@@ -167,12 +171,24 @@ class MediaActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(8))
         })
 
+        val meta = try { Media.meta(this, m) } catch (e: Throwable) { null }
+        val red = Color.parseColor("#E53935")
+        if (meta != null || m.del) {
+            root.addView(TextView(this).apply {
+                text = (if (m.del) "🚫 محذوفة من الطرف الآخر\n" else "") + (meta?.full ?: "")
+                textSize = 12f
+                setTextColor(if (m.del) red else Color.LTGRAY)
+                setPadding(dp(12), 0, dp(12), dp(8))
+            })
+        }
+
         val body = FrameLayout(this)
+        if (m.del) { body.setBackgroundColor(red); body.setPadding(dp(3), dp(3), dp(3), dp(3)) }
         root.addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         when (m.kind) {
             0 -> {
-                val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.parseColor("#111111")) }
                 body.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
                 Thread {
                     val b = Media.thumb(this, m, 1600)
@@ -200,6 +216,7 @@ class MediaActivity : Activity() {
                 val col = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
+                    setBackgroundColor(Color.parseColor("#111111"))
                 }
                 col.addView(TextView(this).apply { text = "🎵"; textSize = 72f; gravity = Gravity.CENTER })
                 col.addView(TextView(this).apply {
@@ -227,6 +244,15 @@ class MediaActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
         }
         bar.addView(w("‹") { if (idx > 0) showViewer(items[idx - 1].id, direct) })
+        if (meta?.lat != null && meta.lon != null) {
+            bar.addView(w("الموقع") {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${meta.lat},${meta.lon}?q=${meta.lat},${meta.lon}")))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "ما فيه تطبيق خرائط", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
         bar.addView(w("حفظ بالمعرض") {
             if (m.pub) Toast.makeText(this, "محفوظة مسبقاً في «WhatsApp Saved»", Toast.LENGTH_SHORT).show()
             else Thread {
