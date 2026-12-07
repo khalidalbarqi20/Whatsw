@@ -84,6 +84,12 @@ object Cfg {
     fun clrPending(c: Context) = prefs(c).getLong("clr_pending", 0L)
     fun setClrPending(c: Context, t: Long) = prefs(c).edit().putLong("clr_pending", t).apply()
 
+    // آخر انهيار + آخر فحص للحارس
+    fun crash(c: Context): String = prefs(c).getString("crash", "") ?: ""
+    fun setCrash(c: Context, t: String) { prefs(c).edit().putString("crash", t).commit() }
+    fun watch(c: Context): String = prefs(c).getString("watch", "") ?: ""
+    fun setWatch(c: Context, t: String) = prefs(c).edit().putString("watch", t).apply()
+
     // المسافة بين الأعمدة (dp) عشان ما تتداخل النصوص
     fun colGap(c: Context) = prefs(c).getInt("col_gap", 3).coerceIn(0, 16)
     fun setColGap(c: Context, v: Int) = prefs(c).edit().putInt("col_gap", v).apply()

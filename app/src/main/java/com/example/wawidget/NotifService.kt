@@ -16,12 +16,14 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 class NotifService : NotificationListenerService() {
     private val pkgs = setOf("com.whatsapp", "com.whatsapp.w4b")
     private val handler = Handler(Looper.getMainLooper())
     private val exec: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    @Volatile private var syncFuture: ScheduledFuture<*>? = null
 
     companion object {
         @Volatile var inst: NotifService? = null
@@ -56,9 +58,11 @@ class NotifService : NotificationListenerService() {
         later(2) { syncActive() }
         // ونعيد القراءة كل دقيقة، عشان أي محادثة غير مقروءة تظهر حتى لو فاتنا إشعارها
         try {
-            exec.scheduleWithFixedDelay(Runnable { try { syncActive() } catch (e: Throwable) {} }, 60, 60, TimeUnit.SECONDS)
+            syncFuture?.cancel(false)
+            syncFuture = exec.scheduleWithFixedDelay(Runnable { try { syncActive() } catch (e: Throwable) {} }, 60, 60, TimeUnit.SECONDS)
         } catch (e: Exception) {
         }
+        WatchdogReceiver.schedule(this, 5)
     }
 
     /** يقرأ إشعارات واتساب الظاهرة الآن في الشاشة ويضيفها */

@@ -14,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
         }
         try { KeepAliveService.start(c) } catch (e: Throwable) {}
+        WatchdogReceiver.schedule(c, 5)
         try { UnreadWidget.refresh(c) } catch (e: Throwable) {}
     }
 }

@@ -34,6 +34,7 @@ class KeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         startFg()
+        WatchdogReceiver.schedule(this, 5)
         try {
             exec.scheduleWithFixedDelay(Runnable {
                 try {
@@ -43,6 +44,12 @@ class KeepAliveService : Service() {
             }, 15, 20, TimeUnit.SECONDS)
         } catch (e: Throwable) {
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // لو انسحب التطبيق من الأخيرة: نصحّيه بعد دقيقة
+        WatchdogReceiver.schedule(this, 1)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {

@@ -247,6 +247,7 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() {
+        WatchdogReceiver.schedule(this, 5)
         super.onResume()
         KeepAliveService.start(this)
         try {
@@ -355,6 +356,8 @@ class MainActivity : Activity() {
             "\nالنسخة: build ${currentBuild()}" +
             "\nآخر إشعار واتساب وصل: " + (if (seen == 0L) "ولا واحد بعد" else Store.fmtFull(seen)) +
             "\nآخر معالجة: " + Cfg.ndiag(this).ifEmpty { "-" } +
+            "\nآخر انهيار للتطبيق: " + Cfg.crash(this).ifEmpty { "لا يوجد" } +
+            "\nآخر فحص ذاتي (الحارس): " + Cfg.watch(this).ifEmpty { "-" } +
             "\nالخدمة: " + (if (NotifService.connected()) "متصلة ✅" else "غير متصلة ❌ (أوقف الوصول للإشعارات وشغّله من جديد)") +
             "\nإشعارات واتساب اللي وصلت للخدمة: ${Cfg.posted(this)}" +
             "\nآخر إشعار خام: " + Cfg.raw(this).ifEmpty { "-" }
