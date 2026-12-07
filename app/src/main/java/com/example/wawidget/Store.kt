@@ -134,6 +134,18 @@ object Store {
         UnreadWidget.refresh(c)
     }
 
+    /** يشيل نسخ رسائل انحفظت تحت اسم خاطئ (مثل «أنت») بعد ما عرفنا اسم المحادثة الصحيح */
+    fun dropCopies(c: Context, chat: String, ms: List<Msg>) {
+        val keys = ms.map { "${it.time}|${it.text}" }.toSet()
+        var changed = false
+        synchronized(lock) {
+            val list = loadLocked(c)
+            val keep = list.filter { !(it.chat == chat && "${it.time}|${it.text}" in keys) }
+            if (keep.size != list.size) { saveLocked(c, keep); changed = true }
+        }
+        if (changed) UnreadWidget.refresh(c)
+    }
+
     /** يمسح كل رسائل الودجت (حتى المحذوفة) */
     fun clearAll(c: Context) {
         synchronized(lock) { saveLocked(c, emptyList()) }

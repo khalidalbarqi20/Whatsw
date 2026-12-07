@@ -127,28 +127,48 @@ class NotifService : NotificationListenerService() {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         val e = n.extras
-        val chat = e.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        if (chat == "WhatsApp" || chat == "WhatsApp Business") return
+        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        if (title == "WhatsApp" || title == "WhatsApp Business") return
         val isGroup = e.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+        val selfName = e.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
+        val selfNames = setOfNotNull(selfName, "You", "أنت", "Me", "أنا")
+        val key = n.shortcutId ?: "${sbn.tag}|${sbn.id}"
+        val arr = e.getParcelableArray(Notification.EXTRA_MESSAGES)
+
+        // هل رسائل الآخرين تحمل اسم مرسل؟ ومن هو الطرف الثاني؟
+        var anySender = false
+        var otherSender: String? = null
+        if (arr != null) {
+            for (p in arr) {
+                val b = p as? Bundle ?: continue
+                val s0 = b.getCharSequence("sender")?.toString()
+                val n0 = (b.get("sender_person") as? Bundle)?.getCharSequence("name")?.toString()
+                val w = if (!s0.isNullOrBlank()) s0 else n0
+                if (!w.isNullOrBlank()) {
+                    anySender = true
+                    if (otherSender == null && w !in selfNames) otherSender = w
+                }
+            }
+        }
+
+        // بعد ما ترد من الإشعار واتساب يخلي العنوان «أنت»: نرجّع اسم المحادثة الحقيقي
+        val titleIsSelf = title in selfNames
+        val conv = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+        val chat = if (titleIsSelf) {
+            conv?.takeIf { it.isNotBlank() && it !in selfNames }
+                ?: Cfg.keyChat(this, key)
+                ?: (if (!isGroup) otherSender else null)
+                ?: title
+        } else title
+        if (!titleIsSelf) Cfg.setKeyChat(this, key, chat)
 
         val normal = mutableListOf<Msg>()
         val deletedTimes = mutableListOf<Long>()
         var imgUri: Uri? = null
         var imgTime = 0L
 
-        val arr = e.getParcelableArray(Notification.EXTRA_MESSAGES)
         var lastMine = 0L
         if (arr != null) {
-            // هل رسائل الآخرين تحمل اسم مرسل؟ لو إي، فالرسالة بدون مرسل هي رسالتي (رديت من الإشعار)
-            var anySender = false
-            for (p in arr) {
-                val b = p as? Bundle ?: continue
-                val s0 = b.getCharSequence("sender")?.toString()
-                val n0 = (b.get("sender_person") as? Bundle)?.getCharSequence("name")?.toString()
-                if (!s0.isNullOrBlank() || !n0.isNullOrBlank()) anySender = true
-            }
-            val selfName = e.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
-            val selfNames = setOfNotNull(selfName, "You", "أنت", "Me", "أنا")
             for (p in arr) {
                 val b = p as? Bundle ?: continue
                 val t = b.getCharSequence("text")?.toString() ?: continue
@@ -181,6 +201,8 @@ class NotifService : NotificationListenerService() {
 
         Store.noteChat(this, chat, normal.maxOfOrNull { it.time } ?: sbn.postTime)
         Store.add(this, normal)
+        // نظّف النسخ اللي انحفظت قبل تحت عمود «أنت»
+        if (titleIsSelf && chat != title) Store.dropCopies(this, title, normal)
         // رديت على المحادثة = قريتها: كل اللي قبل ردي يصير مقروء
         if (lastMine > 0) Store.markRead(this, chat, lastMine)
         if (normal.isNotEmpty()) {

@@ -84,6 +84,10 @@ object Cfg {
     fun clrPending(c: Context) = prefs(c).getLong("clr_pending", 0L)
     fun setClrPending(c: Context, t: Long) = prefs(c).edit().putLong("clr_pending", t).apply()
 
+    // ربط الإشعار (مفتاحه) باسم المحادثة الحقيقي، عشان لو واتساب غيّر العنوان إلى «أنت» بعد ردّك
+    fun keyChat(c: Context, key: String): String? = prefs(c).getString("ck_$key", null)
+    fun setKeyChat(c: Context, key: String, chat: String) = prefs(c).edit().putString("ck_$key", chat).apply()
+
     // آخر انهيار + آخر فحص للحارس
     fun crash(c: Context): String = prefs(c).getString("crash", "") ?: ""
     fun setCrash(c: Context, t: String) { prefs(c).edit().putString("crash", t).commit() }
