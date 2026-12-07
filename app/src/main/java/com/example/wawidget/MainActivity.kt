@@ -248,6 +248,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         WatchdogReceiver.schedule(this, 5)
+        Thread { try { Store.repairSelfChats(applicationContext) } catch (e: Throwable) {} }.start()
         super.onResume()
         KeepAliveService.start(this)
         try {

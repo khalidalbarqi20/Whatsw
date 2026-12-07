@@ -56,6 +56,7 @@ class NotifService : NotificationListenerService() {
         Cfg.setNDiag(this, "الخدمة اتصلت ${hhmm()}")
         // نلتقط الإشعارات الظاهرة حالياً (اللي وصلت وإحنا غير متصلين)
         later(2) { syncActive() }
+        later(4) { Store.repairSelfChats(applicationContext) }
         // ونعيد القراءة كل دقيقة، عشان أي محادثة غير مقروءة تظهر حتى لو فاتنا إشعارها
         try {
             syncFuture?.cancel(false)
@@ -132,6 +133,7 @@ class NotifService : NotificationListenerService() {
         val isGroup = e.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
         val selfName = e.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
         val selfNames = setOfNotNull(selfName, "You", "أنت", "Me", "أنا")
+        if (!selfName.isNullOrBlank() && selfName != Cfg.selfName(this)) Cfg.setSelfName(this, selfName)
         val key = n.shortcutId ?: "${sbn.tag}|${sbn.id}"
         val arr = e.getParcelableArray(Notification.EXTRA_MESSAGES)
 
@@ -203,6 +205,7 @@ class NotifService : NotificationListenerService() {
         Store.add(this, normal)
         // نظّف النسخ اللي انحفظت قبل تحت عمود «أنت»
         if (titleIsSelf && chat != title) Store.dropCopies(this, title, normal)
+        Store.repairSelfChats(this)
         // رديت على المحادثة = قريتها: كل اللي قبل ردي يصير مقروء
         if (lastMine > 0) Store.markRead(this, chat, lastMine)
         if (normal.isNotEmpty()) {

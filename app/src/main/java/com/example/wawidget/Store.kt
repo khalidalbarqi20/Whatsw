@@ -134,6 +134,34 @@ object Store {
         UnreadWidget.refresh(c)
     }
 
+    /** رسائل انحفظت تحت اسم «أنت»: نشيل المكرر، ونرجّع الباقي لمحادثتها الصحيحة (الأقرب بالوقت) */
+    fun repairSelfChats(c: Context) {
+        var changed = false
+        synchronized(lock) {
+            val list = loadLocked(c)
+            val selfSet = setOf("أنت", "You", "Me", "أنا") + setOfNotNull(Cfg.selfName(c))
+            val self = list.filter { it.chat in selfSet }
+            if (self.isEmpty()) return
+            val real = list.filter { it.chat !in selfSet }
+            val sig = real.map { "${it.time}|${it.text}" }.toHashSet()
+            val have = real.map { "${it.chat}|${it.time}|${it.text}" }.toHashSet()
+            val out = ArrayList<Msg>(real)
+            for (m in self) {
+                if ("${m.time}|${m.text}" in sig) { changed = true; continue }
+                val target = real.filter { Math.abs(it.time - m.time) <= 900_000L }
+                    .minByOrNull { Math.abs(it.time - m.time) }?.chat
+                if (target == null) { out.add(m); continue }
+                val k = "$target|${m.time}|${m.text}"
+                changed = true
+                if (k in have) continue
+                have.add(k)
+                out.add(m.copy(chat = target))
+            }
+            if (changed) saveLocked(c, out)
+        }
+        if (changed) UnreadWidget.refresh(c)
+    }
+
     /** يشيل نسخ رسائل انحفظت تحت اسم خاطئ (مثل «أنت») بعد ما عرفنا اسم المحادثة الصحيح */
     fun dropCopies(c: Context, chat: String, ms: List<Msg>) {
         val keys = ms.map { "${it.time}|${it.text}" }.toSet()

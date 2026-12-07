@@ -408,7 +408,8 @@ class Factory(private val c: Context, private val kind: String, private val idx:
         val mi = Media.forMessage(mediaList, it).firstOrNull()
         val disp = when {
             it.mine -> "أنا: " + it.text
-            kind == "col" && !it.grp && !it.deleted -> "المرسل: " + it.text
+            kind == "col" && !it.grp && !it.deleted ->
+                (if (Cfg.cols(c) >= 8) it.chat.take(8) else it.chat) + ": " + it.text
             else -> it.text
         }
         return Row(it.chat, it.time, disp, it.deleted, 0, mi, Links.first(it.text) ?: "", mi != null, it.read)

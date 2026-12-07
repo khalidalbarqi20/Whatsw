@@ -88,6 +88,10 @@ object Cfg {
     fun keyChat(c: Context, key: String): String? = prefs(c).getString("ck_$key", null)
     fun setKeyChat(c: Context, key: String, chat: String) = prefs(c).edit().putString("ck_$key", chat).apply()
 
+    // اسمي كما يظهر في الإشعارات (أنت / You ...)
+    fun selfName(c: Context): String? = prefs(c).getString("self_name", null)
+    fun setSelfName(c: Context, n: String) = prefs(c).edit().putString("self_name", n).apply()
+
     // آخر انهيار + آخر فحص للحارس
     fun crash(c: Context): String = prefs(c).getString("crash", "") ?: ""
     fun setCrash(c: Context, t: String) { prefs(c).edit().putString("crash", t).commit() }
